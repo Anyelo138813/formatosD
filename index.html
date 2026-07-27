@@ -1,5 +1,4 @@
 <!DOCTYPE html>
-<!-- deploy-check: root-directory-fix -->
 <html lang="es">
 <head>
   <meta charset="UTF-8">
@@ -8,14 +7,14 @@
   <meta name="description" content="Formatos digitales NPI con funcionamiento sin conexión">
   <link rel="manifest" href="manifest.webmanifest">
   <title>NPI DIGITAL Forms Hub</title>
-  <link rel="stylesheet" href="css/styles.css?v=29">
+  <link rel="stylesheet" href="css/styles.css?v=36">
   <style>.settings-card select{width:100%;border:1px solid var(--line);border-radius:7px;padding:10px 11px;background:#fff}.connection-box{display:grid;gap:14px;padding:18px;border:1px solid var(--line);border-radius:9px;background:#f8fafb}.connection-box>div:first-child{display:grid;gap:4px}.connection-box small{color:var(--muted);font-size:10px}.connection-status{display:flex;align-items:center;gap:9px;color:var(--muted);font-size:11px}.connection-status .status-dot.neutral{background:#9aa5ad;box-shadow:0 0 0 4px rgba(154,165,173,.12)}.connection-status .status-dot.ok{background:var(--green);box-shadow:0 0 0 4px rgba(21,150,106,.12)}.connection-status .status-dot.error{background:var(--red);box-shadow:0 0 0 4px rgba(196,68,68,.12)}.plan-file-info{display:flex;gap:45px;margin-top:20px;padding:14px 16px;background:#f8fafb;border:1px solid var(--line);border-radius:8px}.plan-file-info div{display:grid;gap:5px}.plan-file-info small{font-size:9px;color:var(--muted);letter-spacing:1px}.plan-file-info strong{font-size:11px}.plan-controls{display:flex;gap:9px;flex-wrap:wrap;justify-content:flex-end}.plan-controls select{border:1px solid var(--line);border-radius:7px;padding:9px 10px;background:#fff;color:#53616c;font:11px Inter;max-width:170px}.selected-record{margin-top:20px;padding:20px 23px;border-left:4px solid var(--blue)}.selected-heading{display:flex;align-items:center;justify-content:space-between;gap:15px;margin-bottom:15px}.selected-heading h3{margin:0;font-size:14px}.selected-heading span{font-size:10px;color:var(--green);background:#e9f7f1;padding:6px 9px;border-radius:12px}.selected-grid{display:grid;grid-template-columns:repeat(5,1fr);gap:15px}.selected-grid div{display:grid;gap:5px}.selected-grid small{font-size:9px;color:var(--muted);text-transform:uppercase}.selected-grid strong{font-size:11px}.schedule-picker{margin-top:16px;display:flex;align-items:center;gap:12px}.schedule-picker label{font-size:10px;font-weight:600;color:var(--muted)}.schedule-picker select{border:1px solid var(--line);border-radius:7px;padding:9px 11px;background:#fff;font:11px Inter}.schedule-list{display:grid;gap:3px}.schedule-chip{display:inline-block;background:#edf6fc;color:#24648e;padding:4px 7px;border-radius:5px;font-size:9px;margin:2px}.select-record{padding:7px 11px}.plan-toolbar{align-items:flex-start}@media(max-width:900px){.selected-grid{grid-template-columns:repeat(2,1fr)}.plan-controls{justify-content:flex-start}.plan-controls .search{width:100%}}@media(max-width:600px){.plan-file-info{flex-direction:column;gap:13px}.selected-grid{grid-template-columns:1fr}}</style>
   <script defer src="js/vendor/xlsx.full.min.js"></script>
   <script defer src="js/vendor/exceljs.min.js"></script>
   <script defer src="js/vendor/supabase-js-2.110.7.umd.js"></script>
   <script defer src="js/vendor/zxing-browser-0.2.0.min.js"></script>
   <script src="env.js" onerror="globalThis.__APP_ENV__=Object.freeze({})"></script>
-  <script type="module" src="js/app.js?v=50"></script>
+  <script type="module" src="js/app.js?v=62"></script>
   <style>.employee-autocomplete{position:relative}.autocomplete-results{position:absolute;top:calc(100% + 6px);left:0;right:0;min-width:390px;background:#fff;border:1px solid var(--line);border-radius:8px;box-shadow:0 12px 30px rgba(25,48,64,.16);z-index:25;max-height:370px;overflow:auto;padding:5px}.autocomplete-item{width:100%;display:flex;align-items:center;gap:12px;border:0;background:#fff;padding:10px;border-radius:6px;text-align:left;cursor:pointer}.autocomplete-item:hover,.autocomplete-item.active{background:#eef7fd}.autocomplete-avatar{width:34px;height:34px;border-radius:50%;background:var(--blue-soft);color:var(--blue);display:grid;place-items:center;font-size:10px;font-weight:700;flex:0 0 auto}.autocomplete-copy{display:grid;gap:3px;min-width:0}.autocomplete-copy strong{font-size:11px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.autocomplete-copy small{font-size:9px;color:var(--muted)}.employee-selection .selected-grid{grid-template-columns:repeat(5,1fr)}@media(max-width:600px){.autocomplete-results{min-width:280px}.employee-selection .selected-grid{grid-template-columns:1fr}}</style>
 </head>
 <body>
@@ -44,11 +43,11 @@
 
       <div class="content">
         <section class="view active" id="dashboardView">
-          <div class="welcome panel"><div><span class="eyebrow">CONTROL DE DOCUMENTOS</span><h2>Formatos listos, datos consistentes.</h2><p>Carga el plan de producción, localiza una orden y genera documentos Excel sin capturar la misma información dos veces.</p></div><button class="btn btn-light" data-go="plan">Cargar plan de producción</button></div>
           <div class="stats">
             <article class="stat panel"><span class="stat-icon blue">≡</span><div><small>Registros del plan</small><strong id="planCount">0</strong><em id="planStatus">Sin archivo cargado</em></div></article>
             <article class="stat panel"><span class="stat-icon green">✓</span><div><small>Archivos generados</small><strong id="fileCount">0</strong><em>Guardados localmente</em></div></article>
             <article class="stat panel"><span class="stat-icon orange">!</span><div><small>Pendientes de retorno EFM</small><strong id="pendingReturnCount">0</strong><em>Abre y completa el retorno</em></div></article>
+            <article class="stat panel"><span class="stat-icon orange">!</span><div><small>Pendientes de retorno QM</small><strong id="pendingQmReturnCount">0</strong><em>Abre y completa el retorno</em></div></article>
             <article class="stat panel"><span class="stat-icon green">✓</span><div><small>Documentos terminados</small><strong id="completedDocumentCount">0</strong><em>Según Production Plan</em></div></article>
             <article class="stat panel"><span class="stat-icon orange">♙</span><div><small>Empleados</small><strong id="employeeCount">0</strong><em id="employeeStatus">Sin archivo cargado</em></div></article>
           </div>
@@ -99,6 +98,7 @@
 
         <section class="view" id="settingsView">
           <div class="panel section-card settings-card"><div class="section-heading"><div><h2>Configuración</h2><p>Preferencias y proveedor de almacenamiento</p></div></div><form id="settingsForm"><label>Nombre de planta<input name="plant" placeholder="Manufacturing Plant"></label><label>Área predeterminada<input name="area" placeholder="Production"></label><label>Prefijo de archivos<input name="prefix" placeholder="MFG"></label><label>Modo de servicio<select name="serviceMode"><option value="local">Development mode</option><option value="google">Google Drive / Apps Script</option></select></label><div class="connection-box"><div><strong>Conexión con Google</strong><small>La URL se utilizará cuando Apps Script esté disponible.</small></div><label>Apps Script API URL<input name="apiUrl" type="url" placeholder="https://script.google.com/macros/s/.../exec"></label><div class="connection-status"><span class="status-dot neutral" id="connectionDot"></span><span>Connection status: <strong id="connectionStatus">Not configured</strong></span></div><button class="btn btn-light" id="testConnection" type="button">Test connection</button></div><div class="connection-box"><div><strong>Supabase Auth</strong><small>La contraseña sólo se envía a Supabase y nunca se guarda en preferencias.</small></div><label>Correo<input id="supabaseEmail" type="email" autocomplete="username"></label><label>Contraseña<input id="supabasePassword" type="password" autocomplete="current-password"></label><div class="connection-status"><span class="status-dot neutral" id="supabaseDot"></span><span>Estado: <strong id="supabaseStatus">No configurado</strong></span></div><div class="top-actions"><button class="btn btn-light" id="supabaseSignIn" type="button">Iniciar sesión</button><button class="btn btn-light" id="supabaseSignOut" type="button">Cerrar sesión</button></div></div><button class="btn btn-primary" type="submit">Guardar configuración</button></form></div>
+          <div class="panel section-card settings-card credits-card"><small>Desarrollado por <strong>Anyelo Carbajal</strong> · NPI, con colaboración de <strong>Michelle Ruiz</strong></small></div>
         </section>
       </div>
     </main>

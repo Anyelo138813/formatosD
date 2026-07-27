@@ -3,7 +3,7 @@ const DEFAULTS={plant:'',area:'',prefix:'MFG',apiUrl:'',serviceMode:'local'};
 const bundled={productionPlan:'data/production-plan.xlsx',employees:'data/employees.xlsx',templates:{material:'templates/New_Model_Material_Delivery_Record_Corporate.xlsx',change:'templates/Model Change Format_Rev.06 Loss Time Record.xlsx'}};
 const excelType='application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';
 const DB_NAME='npi_digital_forms_v1',DB_VERSION=1;
-const TEMPLATE_CACHE_VERSION={material:'rev8-efm-return-evidence',change:'rev6'};
+const TEMPLATE_CACHE_VERSION={material:'rev9-part-number-qm-return-comments',change:'rev6'};
 
 function materialReportStatus(values={}){
   return /^\d{4}-\d{2}-\d{2}$/.test(String(values.efmReturnDate||'').trim())?'completed':'draft';

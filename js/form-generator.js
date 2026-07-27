@@ -1,19 +1,22 @@
 export const MATERIAL_ROWS={
   efm:[['coverGroup','Cover Group',10],['backPlane','Backplane',11],['tvSet','TV Set (Complete)',12]],
-  pfa:[['tvSet','TV Set (Complete)',18],['smallParts','Small Parts',19],['adjustmentValidation','Adjustment validation',20],['inputScan','Input Scan',21],['packaging','Packaging',22]]
+  pfa:[['tvSet','TV Set (Complete)',20],['smallParts','Small Parts',21],['adjustmentValidation','Adjustment validation',22],['inputScan','Input Scan',23],['packaging','Packaging',24]]
 };
 
 function materialCells(){
-  const cells={internalModel:'B3',customerModel:'D3',rolling:'F3',line:'B4',date:'D4',materialType:'F4'};
-  for(const[key,,row]of MATERIAL_ROWS.efm)cells[`efm_${key}_qty`]=`B${row}`;
+  const cells={internalModel:'B3',customerModel:'E3',rolling:'G3',line:'B4',date:'E4',materialType:'G4'};
+  for(const[key,,row]of MATERIAL_ROWS.efm){cells[`efm_${key}_partNumber`]=`B${row}`;cells[`efm_${key}_qty`]=`C${row}`}
   for(const[key,,row]of MATERIAL_ROWS.pfa)cells[`pfa_${key}_qty`]=`B${row}`;
   Object.assign(cells,{
-    efmDeliveryDate:'D8',efmReturnDate:'D9',
-    efmNpiSignature:'A14',efmDeliveryEfmSignature:'C14',efmReturnEfmSignature:'E14',
-    pfaDeliveryDate:'C18',pfaSerialNumber:'C21',
-    pfaNpiSignature:'A24',pfaSignature:'D24',
-    qmSerialNumber:'C29',qmQty:'B29',qmDeliveryDate:'B30',
-    qmNpiSignature:'A32',qmSignature:'D32'
+    efmDeliveryDate:'E8',efmReturnDate:'E9',
+    efmNpiSignature:'A13',efmDeliveryEfmSignature:'D13',efmReturnEfmSignature:'F13',
+    efmComments:'A16',
+    pfaDeliveryDate:'D20',pfaSerialNumber:'D23',
+    pfaNpiSignature:'A25',pfaSignature:'E25',
+    pfaComments:'A28',
+    qmQty:'B33',qmDeliveryDate:'E32',qmReturnDate:'E33',qmSerialNumber:'A35',
+    qmNpiSignature:'A37',qmDeliveryQmSignature:'D37',qmReturnQmSignature:'F37',
+    qmComments:'A40'
   });
   return cells;
 }
@@ -24,8 +27,8 @@ const FORM_CONFIG={
     name:'New Model Material Delivery Record',
     sheetFallback:'Sheet1',
     cells:materialCells(),
-    images:{efmEvidence:'C11:D12',efmReturnEvidence:'E11:F12',pfaEvidence:'E18:F22',qmEvidence:'D29:F30'},
-    signatures:{efmNpiSignature:'A14:B14',efmDeliveryEfmSignature:'C14:D14',efmReturnEfmSignature:'E14:F14',pfaNpiSignature:'A24:C24',pfaSignature:'D24:F24',qmNpiSignature:'A32:C32',qmSignature:'D32:F32'}
+    images:{efmEvidence:'D11:E12',efmReturnEvidence:'F11:G12',pfaEvidence:'F20:G24',qmEvidence:'D35:E36',qmReturnEvidence:'F35:G36'},
+    signatures:{efmNpiSignature:'A14:C14',efmDeliveryEfmSignature:'D14:E14',efmReturnEfmSignature:'F14:G14',pfaNpiSignature:'A26:D26',pfaSignature:'E26:G26',qmNpiSignature:'A38:C38',qmDeliveryQmSignature:'D38:E38',qmReturnQmSignature:'F38:G38'}
   },
   change:{template:'templates/Model Change Format_Rev.06 Loss Time Record.xlsx',name:'Model Change Format Rev.06 Loss Time Record',sheetFallback:'Sheet1',cells:{rolling:'B4',order:'D4',material:'B6',internalModel:'D6',customerModel:'F6',date:'B8',shift:'D8',employee:'F8',lossTime:'B10',reason:'D10',notes:'B12'}}
 };
@@ -35,16 +38,17 @@ export function getFormConfig(type){return FORM_CONFIG[type]}
 function safeMaterialValue(value){return String(value||'').trim().replace(/[^a-z0-9._()-]+/gi,'-').replace(/^-+|-+$/g,'')}
 
 export function buildMaterialDocumentIdentity(values={}){
-  const identity=[values.internalModel,values.customerModel,values.rolling||values.order||values.orderNo,values.materialType].map(safeMaterialValue).filter(Boolean).join('-');
-  return identity||'MODELO-INTERNO-MODELO-CLIENTE-ROLLING-TYPE';
+  const identity=[values.internalModel,values.customerModel,values.rolling||values.order||values.orderNo].map(safeMaterialValue).filter(Boolean).join('-');
+  return identity||'MODELO-INTERNO-MODELO-CLIENTE-ROLLING';
 }
 
-export function resolveMaterialReturnValue(values={}){
-  const status=String(values.efmReturnStatus||'').trim().toLowerCase();
-  const date=String(values.efmReturnDate||'').trim();
+export function resolveReturnValue(values={},prefix='efm'){
+  const status=String(values[`${prefix}ReturnStatus`]||'').trim().toLowerCase();
+  const date=String(values[`${prefix}ReturnDate`]||'').trim();
   if(status==='pending'||!date)return'Pendiente';
   return date;
 }
+export function resolveMaterialReturnValue(values={}){return resolveReturnValue(values,'efm')}
 
 function generatedFileName(type,values){
   if(type==='material'){
@@ -98,7 +102,7 @@ export async function generateExcel(type,values,sourceBuffer){
           cell.value=[payload.employeeNumber,payload.fullName].filter(Boolean).join(' · ');cell.note=`Firma digital | ${payload.department} | ${payload.signedAt} | ${payload.method}`;cell.alignment={...cell.alignment,horizontal:'center',vertical:'bottom',wrapText:true};
           if(payload.dataUrl){const imageId=workbook.addImage({base64:payload.dataUrl,extension:'png'}),match=address.match(/^([A-Z]+)(\d+)$/),box=rangeSize(sheet,config.signatures?.[field]||address,0,0),height=Math.min(70,box.height*.72),width=Math.min(box.width*.84,height*(700/220));let column=0;for(const char of match[1])column=column*26+char.charCodeAt(0)-64;const firstColumnWidth=(sheet.getColumn(column).width||8.43)*7,columnOffset=Math.max(.04,(box.width-width)/2/firstColumnWidth);sheet.addImage(imageId,{tl:{col:column-1+columnOffset,row:Number(match[2])-1+.02},ext:{width,height},editAs:'oneCell'})}
         }else{
-          const rawValue=field==='efmReturnDate'?resolveMaterialReturnValue(values):values[field];
+          const rawValue=field==='efmReturnDate'?resolveReturnValue(values,'efm'):field==='qmReturnDate'?resolveReturnValue(values,'qm'):values[field];
           cell.value=field.toLowerCase().endsWith('selected')?'X':String(rawValue);
         }
       }
@@ -113,7 +117,7 @@ export async function generateExcel(type,values,sourceBuffer){
   if(!window.XLSX)throw new Error('El generador de Excel no está disponible.');
   const workbook=XLSX.read(buffer,{type:'array',cellStyles:true,cellDates:true}),sheet=workbook.Sheets[workbook.SheetNames[0]];
   for(const target of Object.values(FORM_CONFIG[type].cells)){for(const address of(Array.isArray(target)?target:[target]))if(sheet[address])sheet[address].v=''}
-  Object.entries(FORM_CONFIG[type].cells).forEach(([field,target])=>{if(values[field]===undefined||values[field]==='')return;const addresses=Array.isArray(target)?target:[target],rawValue=field==='efmReturnDate'?resolveMaterialReturnValue(values):values[field],value=field.toLowerCase().endsWith('selected')?'X':String(rawValue);addresses.forEach(address=>{sheet[address]={...(sheet[address]||{}),t:'s',v:value}})});
+  Object.entries(FORM_CONFIG[type].cells).forEach(([field,target])=>{if(values[field]===undefined||values[field]==='')return;const addresses=Array.isArray(target)?target:[target],rawValue=field==='efmReturnDate'?resolveReturnValue(values,'efm'):field==='qmReturnDate'?resolveReturnValue(values,'qm'):values[field],value=field.toLowerCase().endsWith('selected')?'X':String(rawValue);addresses.forEach(address=>{sheet[address]={...(sheet[address]||{}),t:'s',v:value}})});
   const fileName=generatedFileName(type,values),bytes=XLSX.write(workbook,{type:'array',cellStyles:true,bookType:'xlsx'});
   return new File([bytes],fileName,{type:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'});
 }

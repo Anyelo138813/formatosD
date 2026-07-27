@@ -30,10 +30,15 @@ for (const directory of ['css', 'js', 'data', 'templates']) {
   await cp(resolve(root, directory), resolve(output, directory), { recursive: true });
 }
 
+const autoLoginEmail = process.env.AUTOLOGIN_EMAIL?.trim() || '';
+const autoLoginPassword = process.env.AUTOLOGIN_PASSWORD?.trim() || '';
+
 const runtimeConfig = `// Generated during the Vercel build. Public browser configuration only.\n` +
   `globalThis.__APP_ENV__ = Object.freeze({\n` +
   `  SUPABASE_URL: ${JSON.stringify(supabaseUrl)},\n` +
-  `  SUPABASE_PUBLISHABLE_KEY: ${JSON.stringify(publishableKey)}\n` +
+  `  SUPABASE_PUBLISHABLE_KEY: ${JSON.stringify(publishableKey)},\n` +
+  `  AUTOLOGIN_EMAIL: ${JSON.stringify(autoLoginEmail)},\n` +
+  `  AUTOLOGIN_PASSWORD: ${JSON.stringify(autoLoginPassword)}\n` +
   `});\n`;
 await writeFile(resolve(output, 'env.js'), runtimeConfig, 'utf8');
 

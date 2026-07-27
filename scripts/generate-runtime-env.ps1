@@ -24,11 +24,15 @@ foreach ($required in 'SUPABASE_URL', 'SUPABASE_PUBLISHABLE_KEY') {
 
 $url = ConvertTo-Json ([string]$values.SUPABASE_URL) -Compress
 $key = ConvertTo-Json ([string]$values.SUPABASE_PUBLISHABLE_KEY) -Compress
+$autoEmail = ConvertTo-Json ([string]$values.AUTOLOGIN_EMAIL) -Compress
+$autoPassword = ConvertTo-Json ([string]$values.AUTOLOGIN_PASSWORD) -Compress
 $content = @"
 // Generated file. Do not commit environment-specific values.
 globalThis.__APP_ENV__ = Object.freeze({
   SUPABASE_URL: $url,
-  SUPABASE_PUBLISHABLE_KEY: $key
+  SUPABASE_PUBLISHABLE_KEY: $key,
+  AUTOLOGIN_EMAIL: $autoEmail,
+  AUTOLOGIN_PASSWORD: $autoPassword
 });
 "@
 
