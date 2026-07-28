@@ -112,7 +112,7 @@ export class SupabaseDataService{
   async saveMaterialDeliveryReport(file,metadata={}){
     if(metadata.reportId)return this.saveMaterialDeliveryReportVersion(metadata.reportId,file,metadata);
     const session=await this.requireSession(),plantId=await this.getPlantId(),values=metadata.values||{};
-    const reportNumber=`MDR-${new Date().toISOString().replace(/\D/g,'').slice(0,14)}-${crypto.randomUUID().slice(0,6).toUpperCase()}`;
+    const reportNumber=`NMMDR-${new Date().toISOString().replace(/\D/g,'').slice(0,14)}-${crypto.randomUUID().slice(0,6).toUpperCase()}`;
     const reportPayload={plant_id:plantId,report_number:reportNumber,status:materialReportStatus(values),rolling:values.rolling||null,internal_model:values.internalModel||null,customer_model:values.customerModel||null,line:values.line||null,trial_date:values.date||null,current_version:1,form_data:values,created_by:session.user.id,updated_by:session.user.id};
     const created=await this.client.from('material_delivery_reports').insert(reportPayload).select('*').single();
     if(created.error)throw created.error;

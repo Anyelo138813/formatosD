@@ -9,13 +9,13 @@ function materialCells(){
   for(const[key,,row]of MATERIAL_ROWS.pfa)cells[`pfa_${key}_qty`]=`B${row}`;
   Object.assign(cells,{
     efmDeliveryDate:'E8',efmReturnDate:'E9',
-    efmNpiSignature:'A13',efmDeliveryEfmSignature:'D13',efmReturnEfmSignature:'F13',
+    efmNpiSignature:'A14',efmDeliveryEfmSignature:'D14',efmReturnEfmSignature:'F14',
     efmComments:'A16',
     pfaDeliveryDate:'D20',pfaSerialNumber:'D23',
-    pfaNpiSignature:'A25',pfaSignature:'E25',
+    pfaNpiSignature:'A26',pfaSignature:'E26',
     pfaComments:'A28',
     qmQty:'B33',qmDeliveryDate:'E32',qmReturnDate:'E33',qmSerialNumber:'A35',
-    qmNpiSignature:'A37',qmDeliveryQmSignature:'D37',qmReturnQmSignature:'F37',
+    qmNpiSignature:'A38',qmDeliveryQmSignature:'D38',qmReturnQmSignature:'F38',
     qmComments:'A40'
   });
   return cells;

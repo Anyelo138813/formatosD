@@ -1,6 +1,6 @@
-import{createDataService,preferences}from'./database.js?v=33';
+import{createDataService,preferences}from'./database.js?v=34';
 import{readExcel,readProductionPlan,readEmployeeDatabase,filterRows,normalizeColumnName}from'./excel-reader.js';
-import{generateExcel,getFormConfig,downloadFile,MATERIAL_ROWS,buildMaterialDocumentIdentity}from'./form-generator.js?v=34';
+import{generateExcel,getFormConfig,downloadFile,MATERIAL_ROWS,buildMaterialDocumentIdentity}from'./form-generator.js?v=35';
 import{NPI_EMPLOYEES}from'./npi-employees.js';
 
 const state={plan:[],employees:[],npiEmployees:[...NPI_EMPLOYEES],currentProductionRecord:null,selectedSchedule:null,selectedEmployee:null,pendingProductionImport:null,pendingProductionFile:null,planFile:null,employeeFile:null,templates:{},employeePage:1,employeePageSize:25,employeeFiltered:[]};
@@ -54,6 +54,7 @@ function materialValuesForItem(item={}){
   return{...saved,internalModel:saved.internalModel||item.internalModel||plan.internalModel||'',customerModel:saved.customerModel||item.customerModel||plan.customerModel||'',rolling:rolling||plan.rolling||plan.orderNo||''};
 }
 function materialIdentityForItem(item={}){return buildMaterialDocumentIdentity(materialValuesForItem(item))}
+function displayMaterialReportNumber(reportNumber=''){return String(reportNumber||'').replace(/^MDR-/,'NMMDR-')}
 function pendingCommentForItem(item={},reasons=[]){
   const values=item.values||{},codes=[...new Set(reasons.map(reason=>String(reason.code||'').split('-')[0]))],labels={efm:'EFM',pfa:'PFA',qm:'QM'};
   return codes.map(code=>{const text=String(values[`${code}Comments`]||'').trim();return text?`${labels[code]||code.toUpperCase()}: ${text}`:null}).filter(Boolean).join(' · ');
@@ -287,7 +288,7 @@ function formMarkup(type){
     :`<label>Rolling<input name="rolling" value="${escapeHtml(v.rolling)}"></label><label>Order No.<input name="order" value="${escapeHtml(v.order)}"></label><label>Material Code<input name="material" value="${escapeHtml(v.material)}"></label><label>Internal Model<input name="internalModel" value="${escapeHtml(v.internalModel)}"></label><label>Customer Model<input name="customerModel" value="${escapeHtml(v.customerModel)}"></label><label>Date<input name="date" type="date" value="${today}"></label><label>Shift<select name="shift"><option>1st</option><option>2nd</option><option>3rd</option></select></label><label>Loss Time (min)<input name="lossTime" type="number" min="0"></label><label>Reason<input name="reason"></label><label>Employee<select name="employee"><option value="">Seleccionar empleado</option>${state.employees.slice(0,1000).map(e=>{const text=[e.employeeNumber,e.fullName,e.area].filter(Boolean).join(' · ');return`<option value="${escapeHtml(text)}">${escapeHtml(text)}</option>`}).join('')}</select></label><label class="span-2">Notes<textarea name="notes"></textarea></label>`;
   return `<div class="panel record-form"><div class="form-hero"><div><h2>${getFormConfig(type).name}</h2><p>Los datos del plan seleccionado se completan automaticamente.</p></div><label class="btn btn-light" style="border:1px solid var(--line)">Usar otra plantilla<input class="template-input" data-type="${type}" type="file" accept=".xlsx,.xlsm" hidden></label></div><form class="form-body generator-form" data-type="${type}"><div class="notice">${state.currentProductionRecord?'Orden del plan vinculada. Revisa los datos antes de generar el archivo.':'No hay una orden seleccionada. Puedes capturar los campos manualmente o elegir un registro en Production Plan.'}</div>${isMaterial?fields:`<div class="fields">${fields}</div>`}<div class="form-actions"><button class="btn btn-light" type="reset" style="border:1px solid var(--line)">Limpiar</button><button class="btn btn-primary" type="submit">Generar archivo Excel</button></div></form></div>`
 }
-function renderForms(){$('#materialView').innerHTML=formMarkup('material');bindMaterialLookup();bindSignatureControls();bindFriendlyControls();bindEvidenceControls();bindCollapsibleSections();bindReturnControl($('.generator-form[data-type="material"]'),'efm');bindReturnControl($('.generator-form[data-type="material"]'),'qm');bindSectionApplicability($('.generator-form[data-type="material"]'));initModelChangeForm();$$('.template-input').forEach(input=>input.onchange=async e=>{const file=e.target.files[0];try{await dataService.uploadTemplate(file,input.dataset.type);state.templates[input.dataset.type]=await file.arrayBuffer();toast('Plantilla personalizada lista')}catch(err){toast(err.message||'No fue posible leer la plantilla',true)}});$$('.generator-form').forEach(form=>form.onsubmit=async e=>{e.preventDefault();const values=Object.fromEntries(new FormData(form));values.prefix=preferences.get().prefix;try{const file=await generateExcel(form.dataset.type,values,state.templates[form.dataset.type]),reportId=form.dataset.reportId||'';await dataService.saveGeneratedFile(file,{type:form.dataset.type,order:values.order||values.rolling||'',values,reportId,changeSummary:reportId?'ActualizaciÃ³n desde el historial':''});await updateStats();if(reportId){delete form.dataset.reportId;form.querySelector('.notice').textContent='Nueva versiÃ³n guardada. Puedes continuar capturando un reporte nuevo.';form.querySelector('[type=submit]').textContent='Generar archivo Excel'}toast(reportId?'Nueva versiÃ³n guardada en Supabase':'Archivo Excel guardado y generado correctamente')}catch(err){toast(err.message,true)}})}
+function legacyRenderForms(){$('#materialView').innerHTML=formMarkup('material');bindMaterialLookup();bindSignatureControls();bindFriendlyControls();bindEvidenceControls();bindCollapsibleSections();bindReturnControl($('.generator-form[data-type="material"]'),'efm');bindReturnControl($('.generator-form[data-type="material"]'),'qm');bindSectionApplicability($('.generator-form[data-type="material"]'));initModelChangeForm();$$('.template-input').forEach(input=>input.onchange=async e=>{const file=e.target.files[0];try{await dataService.uploadTemplate(file,input.dataset.type);state.templates[input.dataset.type]=await file.arrayBuffer();toast('Plantilla personalizada lista')}catch(err){toast(err.message||'No fue posible leer la plantilla',true)}});$$('.generator-form').forEach(form=>form.onsubmit=async e=>{e.preventDefault();const values=Object.fromEntries(new FormData(form));values.prefix=preferences.get().prefix;try{const file=await generateExcel(form.dataset.type,values,state.templates[form.dataset.type]),reportId=form.dataset.reportId||'';await dataService.saveGeneratedFile(file,{type:form.dataset.type,order:values.order||values.rolling||'',values,reportId,changeSummary:reportId?'ActualizaciÃ³n desde el historial':''});await updateStats();if(reportId){delete form.dataset.reportId;form.querySelector('.notice').textContent='Nueva versiÃ³n guardada. Puedes continuar capturando un reporte nuevo.';form.querySelector('[type=submit]').textContent='Generar archivo Excel'}toast(reportId?'Nueva versiÃ³n guardada en Supabase':'Archivo Excel guardado y generado correctamente')}catch(err){toast(err.message,true)}})}
 
 function loadMaterialReportForEditing(item){
   const form=$('.generator-form[data-type="material"]');
@@ -306,7 +307,7 @@ function loadMaterialReportForEditing(item){
   bindReturnControl(form,'qm',item.values?.qmReturnDate);
   bindSectionApplicability(form);
   form.dataset.reportId=item.id;
-  const identity=materialIdentityForItem(item),reference=item.reportNumber?` · Ref. ${escapeHtml(item.reportNumber)}`:'';
+  const identity=materialIdentityForItem(item),reference=item.reportNumber?` · Ref. ${escapeHtml(displayMaterialReportNumber(item.reportNumber))}`:'';
   form.querySelector('.notice').innerHTML=`Editando <strong>${escapeHtml(identity)}</strong>${reference} · versión ${escapeHtml(item.version)}. Al guardar se creará una nueva versión.`;
   form.querySelector('[type=submit]').textContent='Guardar nueva versión';
   form.querySelectorAll('.loss-section.collapsible').forEach(section=>section.classList.add('expanded'));
@@ -316,11 +317,72 @@ function loadMaterialReportForEditing(item){
 }
 document.addEventListener('reset',event=>{const form=event.target;if(!form.matches?.('.generator-form[data-type="material"]'))return;delete form.dataset.reportId;setTimeout(()=>{form.querySelector('.notice').textContent='Formulario limpio. El siguiente guardado crearÃ¡ un reporte nuevo.';form.querySelector('[type=submit]').textContent='Generar archivo Excel';form.querySelectorAll('.signature-control').forEach(control=>{control.classList.remove('signed');control.querySelector('small').textContent='Sin firma';control.querySelector('button').textContent='Firmar'});form.querySelectorAll('.loss-section.collapsible').forEach(section=>section.classList.remove('expanded'));syncReturnControl(form,'efm','');syncReturnControl(form,'qm','');setTimeout(()=>bindSectionApplicability(form))})})
 
+function resetMaterialFormVisuals(form){
+  form.querySelectorAll('.signature-control').forEach(control=>{control.classList.remove('signed');control.querySelector('small').textContent='Sin firma';control.querySelector('button').textContent='Firmar'});
+  form.querySelectorAll('[data-evidence-control]').forEach(control=>{control.querySelector('input[type=hidden]').value='';const fileInput=control.querySelector('[data-evidence-input]'),picker=control.querySelector('.evidence-picker span');if(fileInput)fileInput.value='';if(picker)picker.textContent='Subir foto';paintEvidence(control,null)});
+  form.querySelectorAll('.loss-section.collapsible').forEach(section=>section.classList.remove('expanded'));
+  syncReturnControl(form,'efm','');
+  syncReturnControl(form,'qm','');
+  bindSectionApplicability(form);
+}
+function clearMaterialFormForNextReport(form,message,success=false){
+  delete form.dataset.reportId;
+  form.querySelectorAll('input,select,textarea').forEach(input=>{
+    if(input.classList.contains('applies-toggle'))input.checked=true;
+    else if(input.type==='checkbox'||input.type==='radio')input.checked=false;
+    else input.value='';
+  });
+  ['efm','pfa','qm'].forEach(section=>{const hidden=form.elements[appliesFieldName(section)];if(hidden)hidden.value='1'});
+  resetMaterialFormVisuals(form);
+  const submit=form.querySelector('[type=submit]'),notice=form.querySelector('.notice');
+  submit.disabled=false;
+  submit.textContent='Generar archivo Excel';
+  notice.className=success?'notice notice-success-large':'notice';
+  notice.innerHTML=success?`<strong>${escapeHtml(message)}</strong><span>El formulario se limpio para evitar duplicados. Puedes capturar un reporte nuevo.</span>`:escapeHtml(message);
+  if(success)notice.scrollIntoView({behavior:'smooth',block:'center'});
+}
+function renderForms(){
+  $('#materialView').innerHTML=formMarkup('material');
+  bindMaterialLookup();
+  bindSignatureControls();
+  bindFriendlyControls();
+  bindEvidenceControls();
+  bindCollapsibleSections();
+  bindReturnControl($('.generator-form[data-type="material"]'),'efm');
+  bindReturnControl($('.generator-form[data-type="material"]'),'qm');
+  bindSectionApplicability($('.generator-form[data-type="material"]'));
+  initModelChangeForm();
+  $$('.template-input').forEach(input=>input.onchange=async e=>{const file=e.target.files[0];try{await dataService.uploadTemplate(file,input.dataset.type);state.templates[input.dataset.type]=await file.arrayBuffer();toast('Plantilla personalizada lista')}catch(err){toast(err.message||'No fue posible leer la plantilla',true)}});
+  $$('.generator-form').forEach(form=>form.onsubmit=async e=>{
+    e.preventDefault();
+    const submit=form.querySelector('[type=submit]');
+    if(submit.disabled)return;
+    const originalText=submit.textContent,isMaterial=form.dataset.type==='material',values=Object.fromEntries(new FormData(form));
+    values.prefix=preferences.get().prefix;
+    submit.disabled=true;
+    submit.textContent='Generando...';
+    try{
+      const file=await generateExcel(form.dataset.type,values,state.templates[form.dataset.type]),reportId=form.dataset.reportId||'';
+      await dataService.saveGeneratedFile(file,{type:form.dataset.type,order:values.order||values.rolling||'',values,reportId,changeSummary:reportId?'Actualizacion desde el historial':''});
+      await updateStats();
+      if(isMaterial)clearMaterialFormForNextReport(form,reportId?'Nueva version guardada correctamente':'Archivo Excel guardado y generado correctamente',true);
+      else if(reportId){delete form.dataset.reportId;form.querySelector('.notice').textContent='Nueva version guardada. Puedes continuar capturando un reporte nuevo.';submit.textContent='Generar archivo Excel';submit.disabled=false}
+      else{submit.disabled=false;submit.textContent=originalText}
+      toast(reportId?'Nueva version guardada en Supabase':'Archivo Excel guardado y generado correctamente');
+    }catch(err){
+      submit.disabled=false;
+      submit.textContent=originalText;
+      toast(err.message,true);
+    }
+  });
+}
+document.addEventListener('reset',event=>{const form=event.target;if(!form.matches?.('.generator-form[data-type="material"]'))return;setTimeout(()=>clearMaterialFormForNextReport(form,'Formulario limpio. El siguiente guardado creara un reporte nuevo.'),0)})
+
 function searchableMaterialIdentity(item={}){return materialIdentityForItem(item)}
 function filteredHistoryItems(){const query=normalizeColumnName($('#historySearch')?.value||'');if(!query)return historyItems;return historyItems.filter(item=>[item.order,item.reportNumber,item.name,item.internalModel,item.customerModel,item.line,searchableMaterialIdentity(item)].some(value=>normalizeColumnName(value).includes(query)))}
 function historyItemRow(item){
   const isMaterial=item.type==='material',identity=isMaterial?materialIdentityForItem(item):(item.name||item.reportNumber),reasons=isMaterial?reportPendingReasons(item):[];
-  const reference=isMaterial&&item.reportNumber?` · Ref. ${escapeHtml(item.reportNumber)}`:'';
+  const reference=isMaterial&&item.reportNumber?` · Ref. ${escapeHtml(displayMaterialReportNumber(item.reportNumber))}`:'';
   const follower=isMaterial?` · Seguimiento NPI: ${escapeHtml(npiFollowerForItem(item,reasons))}`:'';
   return`<div class="history-item"><span class="file-icon">X</span><div><strong>${escapeHtml(identity)}</strong><small>${new Date(item.date).toLocaleString('es-MX')} · ${isMaterial?'Material Delivery':'Model Change'}${item.order?' · Rolling '+escapeHtml(item.order):''}${item.version?' · v'+escapeHtml(item.version):''}${reference}${follower}</small></div><div class="history-actions">${isMaterial?`<button class="btn btn-light history-edit" data-id="${item.id}">Editar</button>`:''}<button class="btn btn-primary history-download" data-id="${item.id}">Descargar</button>${historyCanDelete?`<button class="btn history-delete" data-id="${item.id}">Eliminar</button>`:''}</div></div>`;
 }
