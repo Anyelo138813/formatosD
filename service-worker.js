@@ -1,5 +1,5 @@
-const CACHE='npi-forms-v59';
-const APP_SHELL=['./','./index.html','./css/styles.css?v=37','./js/app.js?v=65','./js/database.js?v=34','./js/excel-reader.js','./js/form-generator.js?v=35','./js/npi-employees.js','./js/vendor/xlsx.full.min.js','./js/vendor/exceljs.min.js','./js/vendor/supabase-js-2.110.7.umd.js','./js/vendor/zxing-browser-0.2.0.min.js','./data/production-plan.xlsx','./data/employees.xlsx','./data/npi-employees.xlsx?v=13','./templates/New_Model_Material_Delivery_Record_Corporate.xlsx','./manifest.webmanifest'];
+const CACHE='npi-forms-v63';
+const APP_SHELL=['./','./index.html','./css/styles.css?v=40','./js/app.js?v=69','./js/database.js?v=34','./js/excel-reader.js','./js/form-generator.js?v=35','./js/npi-employees.js','./js/vendor/xlsx.full.min.js','./js/vendor/exceljs.min.js','./js/vendor/supabase-js-2.110.7.umd.js','./js/vendor/zxing-browser-0.2.0.min.js','./data/production-plan.xlsx','./data/employees.xlsx','./data/npi-employees.xlsx?v=13','./templates/New_Model_Material_Delivery_Record_Corporate.xlsx','./manifest.webmanifest'];
 self.addEventListener('install',event=>event.waitUntil(caches.open(CACHE).then(cache=>cache.addAll(APP_SHELL)).then(()=>self.skipWaiting())));
 self.addEventListener('activate',event=>event.waitUntil(caches.keys().then(keys=>Promise.all(keys.filter(key=>key!==CACHE).map(key=>caches.delete(key)))).then(()=>self.clients.claim())));
 self.addEventListener('fetch',event=>{

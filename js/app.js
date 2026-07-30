@@ -139,27 +139,34 @@ function modelChangeMarkup(){const m=MODEL_CHANGE_MAPPING;return `<div class="pa
 function initModelChangeForm(){}
 function npiRollings(record){return String(record?.peDoc||'').split(/[,;\n]+/).map(value=>value.trim()).filter(value=>/^NPI/i.test(value)&&!/\bMP\b/i.test(value))}
 function selectedValues(){const r=state.currentProductionRecord||{};return{rolling:r.rolling||r.orderNo||'',order:r.orderNo||'',material:r.materialCode||'',internalModel:r.internalModel||'',customerModel:r.customerModel||'',quantity:state.selectedSchedule?.quantity||r.planQuantity||'',line:r.line||'',materialType:r.materialType||''}}
+function localTime(){const date=new Date();return`${String(date.getHours()).padStart(2,'0')}:${String(date.getMinutes()).padStart(2,'0')}`}
 const materialInput=(name,type='text',value='')=>/SerialNumber$/.test(name)?`<div class="serial-input"><input name="${name}" type="${type}" value="${escapeHtml(value)}" autocomplete="off"><button class="serial-scan" type="button" data-scan-target="${name}" aria-label="Escanear número de serie Code 128"><span>▣</span> Escanear</button></div>`:`<input name="${name}" type="${type}" value="${escapeHtml(value)}">`;
 const quantityControl=name=>`<div class="quantity-control"><button type="button" data-qty-action="decrease" aria-label="Disminuir cantidad">−</button><input name="${name}" type="number" min="0" step="1" value="0" inputmode="numeric"><button type="button" data-qty-action="increase" aria-label="Aumentar cantidad">+</button></div>`;
 const dateControl=(name,value)=>`<div class="date-control"><input name="${name}" type="date" value="${escapeHtml(value)}"><button type="button" class="date-calendar" aria-label="Abrir calendario">▣</button><button type="button" class="date-today">Hoy</button></div>`;
-const returnControl=prefix=>`<div class="efm-return-control"><select name="${prefix}ReturnStatus"><option value="pending">Pendiente</option><option value="returned">Devuelto</option></select><div class="date-control"><input name="${prefix}ReturnDate" type="date" value="" disabled><button type="button" class="date-calendar" aria-label="Abrir calendario" disabled>▣</button><button type="button" class="date-today" disabled>Hoy</button></div><small>Si el retorno aún no ocurre, deja el estado en Pendiente.</small></div>`;
+const dateTimeControl=(dateName,timeName,value='',timeValue=localTime())=>`<div class="date-time-control">${dateControl(dateName,value)}<input name="${timeName}" type="time" value="${escapeHtml(timeValue)}" aria-label="Hora"></div>`;
+const returnControl=prefix=>`<div class="efm-return-control"><select name="${prefix}ReturnStatus"><option value="pending">Pendiente</option><option value="returned">Devuelto</option></select><div class="date-time-control"><div class="date-control"><input name="${prefix}ReturnDate" type="date" value="" disabled><button type="button" class="date-calendar" aria-label="Abrir calendario" disabled>▣</button><button type="button" class="date-today" disabled>Hoy</button></div><input name="${prefix}ReturnTime" type="time" aria-label="Hora de retorno" disabled></div><small>Si el retorno aun no ocurre, deja el estado en Pendiente.</small></div>`;
 const efmReturnControl=()=>returnControl('efm');
 const qmReturnControl=()=>returnControl('qm');
 function syncReturnControl(form,prefix,storedValue){
-  const status=form?.elements?.[`${prefix}ReturnStatus`],date=form?.elements?.[`${prefix}ReturnDate`];
+  const status=form?.elements?.[`${prefix}ReturnStatus`],date=form?.elements?.[`${prefix}ReturnDate`],time=form?.elements?.[`${prefix}ReturnTime`];
   if(!status||!date)return;
   const rawValue=String(storedValue??'').trim();
   const returned=/^\d{4}-\d{2}-\d{2}$/.test(rawValue);
   status.value=returned?'returned':'pending';
   date.value=returned?rawValue:'';
+  if(time&&!returned)time.value='';
   refreshReturnState(form,prefix);
 }
 function refreshReturnState(form,prefix){
-  const status=form?.elements?.[`${prefix}ReturnStatus`],date=form?.elements?.[`${prefix}ReturnDate`];
+  const status=form?.elements?.[`${prefix}ReturnStatus`],date=form?.elements?.[`${prefix}ReturnDate`],time=form?.elements?.[`${prefix}ReturnTime`];
   if(!status||!date)return;
   const enabled=status.value==='returned';
   date.disabled=!enabled;
+  if(time)time.disabled=!enabled;
+  if(enabled&&!date.value)date.value=localToday();
+  if(enabled&&time&&!time.value)time.value=localTime();
   if(!enabled)date.value='';
+  if(!enabled&&time)time.value='';
   const control=status.closest('.efm-return-control');
   control?.querySelectorAll('button').forEach(button=>button.disabled=!enabled);
 }
@@ -180,8 +187,8 @@ function bindSignatureAutocomplete(){const input=$('#signatureEmployeeNumber');i
 document.addEventListener('click',event=>{if(event.target.closest?.('.signature-trigger')){bindSignatureAutocomplete();$('#signatureEmployeeInfo').innerHTML='<div class="empty compact">Escribe un número, nombre o apellido.</div>'}})
 function signedPayload(employee,department,dataUrl,method='in-person'){return{kind:'signature',employeeNumber:employee.employeeNumber,fullName:employee.fullName,department,area:employee.area||employee.department||'',position:employee.position||'',signedAt:new Date().toISOString(),method,dataUrl}}
 function applySignature(control,payload){control.querySelector('input').value=JSON.stringify(payload);control.classList.add('signed');control.querySelector('small').textContent=[payload.employeeNumber,payload.fullName].filter(Boolean).join(' · ');control.querySelector('button').textContent='Cambiar firma'}
-function ensureSignatureDialog(){let dialog=$('#signatureDialog');if(dialog)return dialog;dialog=document.createElement('div');dialog.id='signatureDialog';dialog.className='signature-modal';dialog.hidden=true;dialog.innerHTML=`<div class="signature-dialog"><button class="signature-close" type="button" aria-label="Cerrar">×</button><h2>Firma digital</h2><p id="signatureDepartmentLabel"></p><label>Número, nombre o apellido<input id="signatureEmployeeNumber" autocomplete="off" placeholder="Escribe para buscar…"></label><button class="btn btn-light" id="signatureFindEmployee" type="button">Buscar empleado</button><div id="signatureEmployeeInfo" class="signature-employee empty compact">Escribe un número, nombre o apellido.</div><label>Firma en pantalla<canvas id="signatureCanvas" width="700" height="220"></canvas></label><div class="signature-actions"><button class="btn btn-light" id="signatureClear" type="button">Limpiar</button><button class="btn btn-light" id="signatureCreateLink" type="button">Crear enlace</button><button class="btn btn-primary" id="signatureSaveNow" type="button">Guardar firma</button></div><div id="signatureLinkBox" class="signature-link" hidden></div></div>`;document.body.appendChild(dialog);dialog.pad=prepareSignatureCanvas($('#signatureCanvas'));dialog.querySelector('.signature-close').onclick=()=>dialog.hidden=true;$('#signatureClear').onclick=()=>dialog.pad.clear();return dialog}
-function bindSignatureControls(){const dialog=ensureSignatureDialog(),form=$('.generator-form[data-type="material"]');form?.addEventListener('submit',event=>{const pending=[...form.querySelectorAll('.signature-control input')].some(input=>{try{return JSON.parse(input.value).kind==='signature-request'}catch{return false}});if(pending){event.preventDefault();event.stopImmediatePropagation();toast('Aún existen firmas remotas pendientes',true)}},true);$$('.signature-trigger').forEach(button=>button.onclick=()=>{const control=button.closest('.signature-control');dialog.control=control;dialog.employee=null;dialog.pad.clear();$('#signatureDepartmentLabel').textContent=`Responsable: ${control.dataset.department}`;$('#signatureEmployeeNumber').value='';$('#signatureEmployeeInfo').innerHTML='<div class="empty compact">Captura el número de empleado.</div>';$('#signatureLinkBox').hidden=true;dialog.hidden=false});const find=()=>{const employee=employeeByNumber($('#signatureEmployeeNumber').value);dialog.employee=employee||null;$('#signatureEmployeeInfo').innerHTML=employee?`<strong>${escapeHtml(employee.fullName)}</strong><span>${escapeHtml(employee.employeeNumber)} · ${escapeHtml(employee.area||employee.department)} · ${escapeHtml(employee.position)}</span>`:'<div class="empty compact">Empleado no encontrado.</div>';return employee};$('#signatureFindEmployee').onclick=find;$('#signatureEmployeeNumber').onchange=find;$('#signatureSaveNow').onclick=()=>{const employee=dialog.employee||find();if(!employee)return toast('Captura un número de empleado válido',true);if(dialog.pad.isEmpty())return toast('La firma está vacía',true);applySignature(dialog.control,signedPayload(employee,dialog.control.dataset.department,dialog.pad.dataUrl()));dialog.hidden=true;toast('Firma guardada en el documento')};$('#signatureCreateLink').onclick=async()=>{const employee=dialog.employee||find();if(!employee)return toast('Captura un número de empleado válido',true);if(location.protocol==='file:')return toast('Publica o abre la aplicación por HTTP para generar enlaces',true);try{const request=await dataService.createSignatureRequest({field:dialog.control.dataset.signatureField,department:dialog.control.dataset.department,employee}),api=preferences.get().apiUrl,link=`${location.origin}${location.pathname}?sign=${encodeURIComponent(request.token)}&api=${encodeURIComponent(api)}`;dialog.control.dataset.signatureToken=request.token;const box=$('#signatureLinkBox');box.hidden=false;box.innerHTML=`<strong>Enlace listo</strong><input readonly value="${escapeHtml(link)}"><button class="btn btn-primary" type="button">Copiar</button>`;box.querySelector('button').onclick=()=>navigator.clipboard.writeText(link).then(()=>toast('Enlace copiado'));dialog.control.querySelector('small').textContent='Esperando firma remota';pollRemoteSignature(dialog.control)}catch(error){toast(error.message,true)}}}
+function ensureSignatureDialog(){let dialog=$('#signatureDialog');if(dialog)return dialog;dialog=document.createElement('div');dialog.id='signatureDialog';dialog.className='signature-modal';dialog.hidden=true;dialog.innerHTML=`<div class="signature-dialog"><button class="signature-close" type="button" aria-label="Cerrar">×</button><h2>Firma digital</h2><p id="signatureDepartmentLabel"></p><label>Número, nombre o apellido<input id="signatureEmployeeNumber" autocomplete="off" placeholder="Escribe para buscar…"></label><button class="btn btn-light" id="signatureFindEmployee" type="button">Buscar empleado</button><div id="signatureEmployeeInfo" class="signature-employee empty compact">Escribe un número, nombre o apellido.</div><label>Firma en pantalla<canvas id="signatureCanvas" width="700" height="220"></canvas></label><div class="signature-actions"><button class="btn btn-light" id="signatureClear" type="button">Limpiar</button><button class="btn btn-light" id="signatureTypedName" type="button">Firmar con nombre</button><button class="btn btn-light" id="signatureCreateLink" type="button">Crear enlace</button><button class="btn btn-primary" id="signatureSaveNow" type="button">Guardar firma</button></div><div id="signatureLinkBox" class="signature-link" hidden></div></div>`;document.body.appendChild(dialog);dialog.pad=prepareSignatureCanvas($('#signatureCanvas'));dialog.querySelector('.signature-close').onclick=()=>dialog.hidden=true;$('#signatureClear').onclick=()=>dialog.pad.clear();return dialog}
+function bindSignatureControls(){const dialog=ensureSignatureDialog(),form=$('.generator-form[data-type="material"]');form?.addEventListener('submit',event=>{const pending=[...form.querySelectorAll('.signature-control input')].some(input=>{try{return JSON.parse(input.value).kind==='signature-request'}catch{return false}});if(pending){event.preventDefault();event.stopImmediatePropagation();toast('Aún existen firmas remotas pendientes',true)}},true);$$('.signature-trigger').forEach(button=>button.onclick=()=>{const control=button.closest('.signature-control');dialog.control=control;dialog.employee=null;dialog.pad.clear();$('#signatureDepartmentLabel').textContent=`Responsable: ${control.dataset.department}`;$('#signatureEmployeeNumber').value='';$('#signatureEmployeeInfo').innerHTML='<div class="empty compact">Captura el número de empleado.</div>';$('#signatureLinkBox').hidden=true;dialog.hidden=false});const find=()=>{const employee=employeeByNumber($('#signatureEmployeeNumber').value);dialog.employee=employee||null;$('#signatureEmployeeInfo').innerHTML=employee?`<strong>${escapeHtml(employee.fullName)}</strong><span>${escapeHtml(employee.employeeNumber)} · ${escapeHtml(employee.area||employee.department)} · ${escapeHtml(employee.position)}</span>`:'<div class="empty compact">Empleado no encontrado.</div>';return employee};$('#signatureFindEmployee').onclick=find;$('#signatureEmployeeNumber').onchange=find;$('#signatureSaveNow').onclick=()=>{const employee=dialog.employee||find();if(!employee)return toast('Captura un número de empleado válido',true);if(dialog.pad.isEmpty())return toast('La firma está vacía',true);applySignature(dialog.control,signedPayload(employee,dialog.control.dataset.department,dialog.pad.dataUrl()));dialog.hidden=true;toast('Firma guardada en el documento')};$('#signatureTypedName').onclick=()=>{const employee=dialog.employee||find();if(!employee)return toast('Captura un número de empleado válido',true);applySignature(dialog.control,signedPayload(employee,dialog.control.dataset.department,'','typed-name'));dialog.hidden=true;toast('Firma con nombre guardada en el documento')};$('#signatureCreateLink').onclick=async()=>{const employee=dialog.employee||find();if(!employee)return toast('Captura un número de empleado válido',true);if(location.protocol==='file:')return toast('Publica o abre la aplicación por HTTP para generar enlaces',true);try{const request=await dataService.createSignatureRequest({field:dialog.control.dataset.signatureField,department:dialog.control.dataset.department,employee}),api=preferences.get().apiUrl,link=`${location.origin}${location.pathname}?sign=${encodeURIComponent(request.token)}&api=${encodeURIComponent(api)}`;dialog.control.dataset.signatureToken=request.token;const box=$('#signatureLinkBox');box.hidden=false;box.innerHTML=`<strong>Enlace listo</strong><input readonly value="${escapeHtml(link)}"><button class="btn btn-primary" type="button">Copiar</button>`;box.querySelector('button').onclick=()=>navigator.clipboard.writeText(link).then(()=>toast('Enlace copiado'));dialog.control.querySelector('small').textContent='Esperando firma remota';pollRemoteSignature(dialog.control)}catch(error){toast(error.message,true)}}}
 function pollRemoteSignature(control){const token=control.dataset.signatureToken;if(!token)return;control.querySelector('input').value=JSON.stringify({kind:'signature-request',token});const timer=setInterval(async()=>{try{const request=await dataService.getSignatureRequest(token);if(request.status==='signed'){clearInterval(timer);applySignature(control,{kind:'signature',employeeNumber:request.employeeNumber,fullName:request.fullName,department:request.department,area:request.area||'',position:request.position||'',signedAt:request.signedAt,method:'remote-link',dataUrl:request.dataUrl});toast('Firma remota recibida')}else if(request.status==='expired'){clearInterval(timer);control.querySelector('small').textContent='Enlace vencido'}}catch{}},10000)}
 function materialTableRows(section,columns){return MATERIAL_ROWS[section].map(([key,label])=>`<tr><td><strong>${label}</strong></td>${columns.map(([field,type])=>{const name=`${section}_${key}_${field}`;return`<td>${type==='signature'?signatureControl(name):materialInput(name,type)}</td>`}).join('')}</tr>`).join('')}
 function efmCombinedRows(){return MATERIAL_ROWS.efm.map(([key,label])=>`<tr><td><strong>${label}</strong></td><td><input name="efm_${key}_partNumber" placeholder="Part Number"></td><td>${quantityControl(`efm_${key}_qty`)}</td></tr>`).join('')}
@@ -203,9 +210,9 @@ window.addEventListener('pagehide',stopBarcodeScanner);
 function materialFormFields(v,today){
   return `<div class="material-sections">
     <section class="loss-section"><h3>Trial Information</h3><div class="fields material-general"><label>Internal Model<input name="internalModel" list="materialModelOptions" value="${escapeHtml(v.internalModel)}"><datalist id="materialModelOptions"></datalist></label><label>Client Model${materialInput('customerModel','text',v.customerModel)}</label><label>Rolling<input name="rolling" list="materialRollingOptions" autocomplete="off" value="${escapeHtml(v.rolling)}"><datalist id="materialRollingOptions"></datalist><small id="materialRollingHelp">Escribe para buscar en Production Plan</small></label><label>Trial Run Line${materialInput('line','text',v.line)}</label><label>Date Trial${materialInput('date','date',today)}</label><label>Type${materialInput('materialType','text',v.materialType)}</label><fieldset class="span-2"><legend>Aplica en este trial</legend><label class="check-field">EFM<input type="checkbox" class="applies-toggle" data-applies="efm" checked><input type="hidden" name="appliesEfm" value="1"></label><label class="check-field">PFA<input type="checkbox" class="applies-toggle" data-applies="pfa" checked><input type="hidden" name="appliesPfa" value="1"></label><label class="check-field">QM<input type="checkbox" class="applies-toggle" data-applies="qm" checked><input type="hidden" name="appliesQm" value="1"></label></fieldset></div></section>
-    <section class="loss-section collapsible" data-section="efm"><h3 class="collapsible-toggle">EFM<span class="not-applicable-badge">No aplica</span><span class="toggle-icon">▸</span></h3><div class="loss-section-body"><div class="simple-section-grid"><div><div class="table-wrap material-form-table"><table><thead><tr><th>Material</th><th>Part Number</th><th>QTY</th></tr></thead><tbody>${efmCombinedRows()}</tbody></table></div><div class="fields compact-fields"><label>Delivery date${dateControl('efmDeliveryDate',today)}</label><label>Return status${efmReturnControl()}</label></div></div><div><h4>Delivery evidence</h4>${evidenceControl('efmEvidence')}<h4>Return evidence</h4>${evidenceControl('efmReturnEvidence')}</div></div><div class="efm-general-signatures"><label>Signature NPI${signatureControl('efmNpiSignature')}</label><label>Signature delivery EFM${signatureControl('efmDeliveryEfmSignature')}</label><label>Signature return EFM${signatureControl('efmReturnEfmSignature')}</label></div><div class="fields compact-fields"><label class="span-full">Comments<textarea name="efmComments" rows="2" placeholder="Notas u observaciones"></textarea></label></div></div></section>
-    <section class="loss-section collapsible" data-section="pfa"><h3 class="collapsible-toggle">PFA<span class="not-applicable-badge">No aplica</span><span class="toggle-icon">▸</span></h3><div class="loss-section-body"><div class="simple-section-grid"><div class="table-wrap material-form-table"><table><thead><tr><th>Material</th><th>QTY</th></tr></thead><tbody>${pfaCombinedRows()}</tbody></table></div><div><h4>Evidence</h4>${evidenceControl('pfaEvidence')}</div></div><div class="fields compact-fields"><label>Delivery Date${dateControl('pfaDeliveryDate',today)}</label><label>Serial number${materialInput('pfaSerialNumber')}</label></div><div class="efm-general-signatures"><label>Signature NPI${signatureControl('pfaNpiSignature')}</label><label>Signature PFA${signatureControl('pfaSignature')}</label></div><div class="fields compact-fields"><label class="span-full">Comments<textarea name="pfaComments" rows="2" placeholder="Notas u observaciones"></textarea></label></div></div></section>
-    <section class="loss-section collapsible" data-section="qm"><h3 class="collapsible-toggle">QM<span class="not-applicable-badge">No aplica</span><span class="toggle-icon">▸</span></h3><div class="loss-section-body"><div class="simple-section-grid"><div><div class="table-wrap material-form-table"><table><thead><tr><th>Material</th><th>QTY</th></tr></thead><tbody><tr><td><strong>TV Set Complete Evaluation</strong></td><td>${quantityControl('qmQty')}</td></tr></tbody></table></div><div class="fields compact-fields"><label>Serial number${materialInput('qmSerialNumber')}</label><label>Delivery Date${dateControl('qmDeliveryDate',today)}</label><label>Return status${qmReturnControl()}</label></div></div><div><h4>Delivery evidence</h4>${evidenceControl('qmEvidence')}<h4>Return evidence</h4>${evidenceControl('qmReturnEvidence')}</div></div><div class="efm-general-signatures"><label>Signature NPI${signatureControl('qmNpiSignature')}</label><label>Signature delivery QM${signatureControl('qmDeliveryQmSignature')}</label><label>Signature return QM${signatureControl('qmReturnQmSignature')}</label></div><div class="fields compact-fields"><label class="span-full">Comments<textarea name="qmComments" rows="2" placeholder="Notas u observaciones"></textarea></label></div></div></section>
+    <section class="loss-section collapsible" data-section="efm"><h3 class="collapsible-toggle">EFM<span class="not-applicable-badge">No aplica</span><span class="toggle-icon">▸</span></h3><div class="loss-section-body"><div class="simple-section-grid"><div><div class="table-wrap material-form-table"><table><thead><tr><th>Material</th><th>Part Number</th><th>QTY</th></tr></thead><tbody>${efmCombinedRows()}</tbody></table></div><div class="fields compact-fields"><label>Delivery date${dateTimeControl('efmDeliveryDate','efmDeliveryTime',today)}</label><label>Return status${efmReturnControl()}</label></div></div><div><h4>Delivery evidence</h4>${evidenceControl('efmEvidence')}<h4>Return evidence</h4>${evidenceControl('efmReturnEvidence')}</div></div><div class="efm-general-signatures"><label>Signature NPI${signatureControl('efmNpiSignature')}</label><label>Signature delivery EFM${signatureControl('efmDeliveryEfmSignature')}</label><label>Signature return EFM${signatureControl('efmReturnEfmSignature')}</label></div><div class="fields compact-fields"><label class="span-full">Comments<textarea name="efmComments" rows="2" placeholder="Se llena con la hora de entrega o retorno"></textarea></label></div></div></section>
+    <section class="loss-section collapsible" data-section="pfa"><h3 class="collapsible-toggle">PFA<span class="not-applicable-badge">No aplica</span><span class="toggle-icon">▸</span></h3><div class="loss-section-body"><div class="simple-section-grid"><div class="table-wrap material-form-table"><table><thead><tr><th>Material</th><th>QTY</th></tr></thead><tbody>${pfaCombinedRows()}</tbody></table></div><div><h4>Evidence</h4>${evidenceControl('pfaEvidence')}</div></div><div class="fields compact-fields"><label>Delivery Date${dateTimeControl('pfaDeliveryDate','pfaDeliveryTime',today)}</label><label>Serial number${materialInput('pfaSerialNumber')}</label></div><div class="efm-general-signatures"><label>Signature NPI${signatureControl('pfaNpiSignature')}</label><label>Signature PFA${signatureControl('pfaSignature')}</label></div><div class="fields compact-fields"><label class="span-full">Comments<textarea name="pfaComments" rows="2" placeholder="Se llena con la hora de entrega"></textarea></label></div></div></section>
+    <section class="loss-section collapsible" data-section="qm"><h3 class="collapsible-toggle">QM<span class="not-applicable-badge">No aplica</span><span class="toggle-icon">▸</span></h3><div class="loss-section-body"><div class="simple-section-grid"><div><div class="table-wrap material-form-table"><table><thead><tr><th>Material</th><th>QTY</th></tr></thead><tbody><tr><td><strong>TV Set Complete Evaluation</strong></td><td>${quantityControl('qmQty')}</td></tr></tbody></table></div><div class="fields compact-fields"><label>Serial number${materialInput('qmSerialNumber')}</label><label>Delivery Date${dateTimeControl('qmDeliveryDate','qmDeliveryTime',today)}</label><label>Return status${qmReturnControl()}</label></div></div><div><h4>Delivery evidence</h4>${evidenceControl('qmEvidence')}<h4>Return evidence</h4>${evidenceControl('qmReturnEvidence')}</div></div><div class="efm-general-signatures"><label>Signature NPI${signatureControl('qmNpiSignature')}</label><label>Signature delivery QM${signatureControl('qmDeliveryQmSignature')}</label><label>Signature return QM${signatureControl('qmReturnQmSignature')}</label></div><div class="fields compact-fields"><label class="span-full">Comments<textarea name="qmComments" rows="2" placeholder="Se llena con la hora de entrega o retorno"></textarea></label></div></div></section>
   </div>`
 }
 function initMaterialPlanAutofill(){document.addEventListener('production-record-selected',()=>{const form=$('.generator-form[data-type="material"]'),values=selectedValues();if(!form)return;for(const name of['internalModel','customerModel','rolling','line','materialType'])if(form.elements[name])form.elements[name].value=values[name]||'';toast('Datos generales del plan cargados en Material Delivery')})}
@@ -281,6 +288,10 @@ function appliesFieldName(section){return`applies${section.charAt(0).toUpperCase
 function syncSectionApplicability(form,section){const checkbox=form?.querySelector(`.applies-toggle[data-applies="${section}"]`),hidden=form?.elements?.[appliesFieldName(section)];if(!checkbox||!hidden)return;const applies=hidden.value!=='0';checkbox.checked=applies;form.querySelector(`.loss-section[data-section="${section}"]`)?.classList.toggle('not-applicable',!applies)}
 function bindSectionApplicability(form){if(!form)return;['efm','pfa','qm'].forEach(section=>{const checkbox=form.querySelector(`.applies-toggle[data-applies="${section}"]`),hidden=form.elements[appliesFieldName(section)];if(!checkbox||!hidden)return;checkbox.onchange=()=>{hidden.value=checkbox.checked?'1':'0';syncSectionApplicability(form,section)};syncSectionApplicability(form,section)})}
 function bindFriendlyControls(){$$('.quantity-control').forEach(control=>control.querySelectorAll('button').forEach(button=>button.onclick=()=>{const input=control.querySelector('input');button.dataset.qtyAction==='increase'?input.stepUp():input.stepDown();if(Number(input.value)<0)input.value=0;input.dispatchEvent(new Event('input',{bubbles:true}))}));$$('.date-control').forEach(control=>{const input=control.querySelector('input');control.querySelector('.date-calendar').onclick=()=>{if(typeof input.showPicker==='function')input.showPicker();else{input.focus();input.click()}};control.querySelector('.date-today').onclick=()=>{input.value=localToday();input.dispatchEvent(new Event('change',{bubbles:true}))}})}
+function fillDefaultMaterialTimes(form){
+  if(!form)return;
+  ['efmDeliveryTime','pfaDeliveryTime','qmDeliveryTime'].forEach(name=>{if(form.elements[name]&&!form.elements[name].value)form.elements[name].value=localTime()});
+}
 function formMarkup(type){
   const isMaterial=type==='material',v=selectedValues(),today=localToday();
   const fields=isMaterial
@@ -334,6 +345,7 @@ function clearMaterialFormForNextReport(form,message,success=false){
   });
   ['efm','pfa','qm'].forEach(section=>{const hidden=form.elements[appliesFieldName(section)];if(hidden)hidden.value='1'});
   resetMaterialFormVisuals(form);
+  fillDefaultMaterialTimes(form);
   const submit=form.querySelector('[type=submit]'),notice=form.querySelector('.notice');
   submit.disabled=false;
   submit.textContent='Generar archivo Excel';
@@ -341,6 +353,53 @@ function clearMaterialFormForNextReport(form,message,success=false){
   notice.innerHTML=success?`<strong>${escapeHtml(message)}</strong><span>El formulario se limpio para evitar duplicados. Puedes capturar un reporte nuevo.</span>`:escapeHtml(message);
   if(success)notice.scrollIntoView({behavior:'smooth',block:'center'});
 }
+function timeComment(prefix,values){
+  const returnStatus=String(values[`${prefix}ReturnStatus`]||'').toLowerCase();
+  const returnTime=String(values[`${prefix}ReturnTime`]||'').trim();
+  const deliveryTime=String(values[`${prefix}DeliveryTime`]||'').trim();
+  if(returnStatus==='returned'&&returnTime)return`Se retorno a las ${returnTime}`;
+  if(deliveryTime)return`Se entrego a las ${deliveryTime}`;
+  return'';
+}
+function materialSectionHasCapture(prefix,values){
+  if(values[appliesFieldName(prefix)]==='0')return false;
+  if(String(values[`${prefix}ReturnStatus`]||'').toLowerCase()==='returned')return true;
+  return Object.entries(values).some(([key,value])=>{
+    if(!key.startsWith(prefix))return false;
+    if(new Set([`${prefix}DeliveryDate`,`${prefix}DeliveryTime`,`${prefix}ReturnDate`,`${prefix}ReturnTime`,`${prefix}ReturnStatus`,`${prefix}Comments`]).has(key))return false;
+    const text=String(value??'').trim();
+    if(!text)return false;
+    if(/_qty$|Qty$/i.test(key))return Number(text)>0;
+    return true;
+  });
+}
+function applyMaterialTimeComments(values){
+  ['efm','pfa','qm'].forEach(prefix=>{
+    if(!materialSectionHasCapture(prefix,values))return;
+    const comment=timeComment(prefix,values);
+    if(comment)values[`${prefix}Comments`]=comment;
+  });
+  return values;
+}
+function ensureGenerationProgress(){
+  let overlay=$('#generationProgress');
+  if(overlay)return overlay;
+  overlay=document.createElement('div');
+  overlay.id='generationProgress';
+  overlay.className='generation-progress';
+  overlay.hidden=true;
+  overlay.innerHTML='<div class="generation-progress-card"><div class="generation-progress-ring" style="--progress:0%"><strong>0%</strong></div><div><h3>Generando archivo</h3><p>Preparando datos...</p></div></div>';
+  document.body.appendChild(overlay);
+  return overlay;
+}
+function setGenerationProgress(percent,message){
+  const overlay=ensureGenerationProgress(),value=Math.max(0,Math.min(100,Math.round(percent)));
+  overlay.hidden=false;
+  overlay.querySelector('.generation-progress-ring').style.setProperty('--progress',`${value}%`);
+  overlay.querySelector('.generation-progress-ring strong').textContent=`${value}%`;
+  overlay.querySelector('p').textContent=message;
+}
+function closeGenerationProgress(delay=350){setTimeout(()=>{const overlay=$('#generationProgress');if(overlay)overlay.hidden=true},delay)}
 function renderForms(){
   $('#materialView').innerHTML=formMarkup('material');
   bindMaterialLookup();
@@ -351,6 +410,7 @@ function renderForms(){
   bindReturnControl($('.generator-form[data-type="material"]'),'efm');
   bindReturnControl($('.generator-form[data-type="material"]'),'qm');
   bindSectionApplicability($('.generator-form[data-type="material"]'));
+  fillDefaultMaterialTimes($('.generator-form[data-type="material"]'));
   initModelChangeForm();
   $$('.template-input').forEach(input=>input.onchange=async e=>{const file=e.target.files[0];try{await dataService.uploadTemplate(file,input.dataset.type);state.templates[input.dataset.type]=await file.arrayBuffer();toast('Plantilla personalizada lista')}catch(err){toast(err.message||'No fue posible leer la plantilla',true)}});
   $$('.generator-form').forEach(form=>form.onsubmit=async e=>{
@@ -358,18 +418,26 @@ function renderForms(){
     const submit=form.querySelector('[type=submit]');
     if(submit.disabled)return;
     const originalText=submit.textContent,isMaterial=form.dataset.type==='material',values=Object.fromEntries(new FormData(form));
+    if(isMaterial)applyMaterialTimeComments(values);
     values.prefix=preferences.get().prefix;
     submit.disabled=true;
     submit.textContent='Generando...';
     try{
+      setGenerationProgress(10,'Validando captura...');
       const file=await generateExcel(form.dataset.type,values,state.templates[form.dataset.type]),reportId=form.dataset.reportId||'';
+      setGenerationProgress(55,'Archivo Excel generado...');
+      setGenerationProgress(72,'Subiendo archivo...');
       await dataService.saveGeneratedFile(file,{type:form.dataset.type,order:values.order||values.rolling||'',values,reportId,changeSummary:reportId?'Actualizacion desde el historial':''});
+      setGenerationProgress(88,'Actualizando historial...');
       await updateStats();
+      setGenerationProgress(100,'Listo');
       if(isMaterial)clearMaterialFormForNextReport(form,reportId?'Nueva version guardada correctamente':'Archivo Excel guardado y generado correctamente',true);
       else if(reportId){delete form.dataset.reportId;form.querySelector('.notice').textContent='Nueva version guardada. Puedes continuar capturando un reporte nuevo.';submit.textContent='Generar archivo Excel';submit.disabled=false}
       else{submit.disabled=false;submit.textContent=originalText}
+      closeGenerationProgress();
       toast(reportId?'Nueva version guardada en Supabase':'Archivo Excel guardado y generado correctamente');
     }catch(err){
+      closeGenerationProgress(0);
       submit.disabled=false;
       submit.textContent=originalText;
       toast(err.message,true);
