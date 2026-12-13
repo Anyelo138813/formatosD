@@ -3,5 +3,11 @@ env.js
 supabase/.temp/
 .vercel/
 dist/
-.vercel
 .env.local
+.env.*.local
+node_modules/
+~$*.xlsx
+
+artifacts/
+
+.codex-temp/

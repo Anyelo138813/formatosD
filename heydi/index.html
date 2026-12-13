@@ -1,0 +1,2024 @@
+﻿<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>ER - NPI</title>
+  <script src="report-storage.js"></script>
+  <script src="../js/vendor/xlsx.full.min.js"></script>
+  <script src="../js/vendor/xlsx-populate-no-encryption-1.21.0.min.js"></script>
+  <script src="../js/vendor/jszip.min.js"></script>
+  <script src="../js/vendor/exceljs.min.js"></script>
+  <script src="../js/vendor/supabase-js-2.110.7.umd.js"></script>
+  <script src="../formatos/env.js" onerror="globalThis.__APP_ENV__=Object.freeze({})"></script>
+  <style>
+    :root{--navy:#102f46;--blue:#1677c8;--ink:#172433;--muted:#6f7c89;--line:#dfe5ea;--bg:#f3f6f8;--white:#fff;--shadow:0 12px 32px rgba(22,42,58,.09);font-family:Inter,Segoe UI,sans-serif;color:var(--ink)}
+    *{box-sizing:border-box}
+    body{margin:0;min-height:100vh;background:var(--bg)}
+    button{font:inherit}
+    .er-shell{display:flex;flex-direction:column;width:100%;height:100vh;height:100dvh;margin:0;padding:24px;overflow:hidden}
+    .er-header{display:flex;align-items:flex-start;justify-content:space-between;gap:18px;margin-bottom:16px}
+    .er-header h1{margin:0;font-size:24px;line-height:1.2}
+    .er-header p{margin:7px 0 0;color:var(--muted);font-size:13px}
+    .er-tabs{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:16px}
+    .er-tab{border:1px solid var(--line);border-radius:8px;background:#fff;color:#354556;padding:10px 12px;font-weight:800;font-size:12px;cursor:pointer}
+    .er-tab:hover,.er-tab.active{border-color:#9bc8e7;background:#eef7fd;color:var(--blue)}
+    body.hub-embedded .er-tabs{display:none}
+    .er-section{display:none}
+    .er-section.active{display:flex;flex:1;min-height:0;flex-direction:column}
+    .er-section.active>.er-panel{display:flex;flex:1;min-height:0;flex-direction:column}
+    .er-header,.er-tabs,.er-panel-head{flex-shrink:0}
+    body.hub-embedded .er-shell{height:auto;min-height:0;overflow:visible;padding:0!important}
+    body.hub-embedded .er-header,body.hub-embedded .er-tabs,body.hub-embedded #annex1Section .er-panel-head{display:none}
+    body.hub-embedded .er-panel{border:0;border-radius:0;box-shadow:none}
+    body.hub-embedded #annex1Section.active,body.hub-embedded #annex1Section.active>.er-panel{display:block;height:auto;overflow:visible}
+    .er-panel{background:var(--white);border:1px solid var(--line);border-radius:10px;box-shadow:var(--shadow);overflow:hidden}
+    .er-panel-head{display:flex;align-items:flex-start;justify-content:space-between;gap:16px;padding:18px 20px;border-bottom:1px solid var(--line);background:#fff}
+    .er-panel-head h2{margin:0;font-size:17px}
+    .er-panel-head p{margin:5px 0 0;color:var(--muted);font-size:12px;line-height:1.45}
+    .er-card{padding:20px}
+    .er-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:14px}
+    .er-field{display:grid;gap:6px;font-size:12px;font-weight:800;color:#334252}
+    .er-field input,.er-field select,.er-field textarea{width:100%;border:1px solid var(--line);border-radius:8px;background:#fff;padding:10px 11px;font:600 13px Inter,Segoe UI,sans-serif;color:var(--ink)}
+    .er-field textarea{min-height:80px;resize:vertical}
+    .er-field.wide{grid-column:span 2}
+    .er-report-search{display:flex;align-items:flex-end;gap:10px;flex-wrap:wrap}
+    .er-report-search .er-field{flex:1;min-width:200px}
+    .er-problem-list{display:grid;gap:16px;margin-top:18px}
+    .er-problem-card{border:1px solid var(--line);border-radius:8px;background:#fff;overflow:hidden;box-shadow:0 8px 22px rgba(22,42,58,.05)}
+    .er-problem-card-head{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:14px 18px;border-bottom:1px solid var(--line);background:#f8fbfd}
+    .er-problem-card-head strong{font-size:14px}
+    .er-problem-body{display:grid;gap:16px;padding:18px}
+    .er-problem-strip{display:grid;grid-template-columns:90px minmax(0,1fr) 120px;gap:12px}
+    .er-problem-analysis{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px}
+    .er-problem-meta{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px}
+    .er-evidence-panel{display:grid;gap:9px;border:1px dashed #bfd2df;border-radius:8px;background:#f8fbfd;padding:11px;margin-top:8px}
+    .er-evidence-panel input{font-size:12px}
+    .er-evidence-actions{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+    .er-image-preview{display:none;margin-top:8px;max-width:100%;height:130px;object-fit:cover;border-radius:7px;border:1px solid var(--line);background:#fff}
+    .er-image-preview[src]{display:block}
+    .er-image-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(92px,1fr));gap:8px;margin-top:8px}
+    .er-image-chip{position:relative;border:1px solid var(--line);border-radius:7px;overflow:hidden;background:#fff}
+    .er-image-chip img{display:block;width:100%;height:92px;object-fit:cover}
+    .er-image-chip button{position:absolute;top:4px;right:4px;border:0;border-radius:999px;background:rgba(16,47,70,.85);color:#fff;width:24px;height:24px;cursor:pointer;font-size:14px;line-height:1}
+    .er-image-clear{margin-top:8px}
+    .er-plan-box{display:flex;align-items:center;justify-content:space-between;gap:14px;margin-top:16px;border:1px solid #cfe3f2;border-radius:9px;background:#f2f8fd;padding:13px 14px}
+    .er-plan-box strong{display:block;color:#11314a;font-size:13px}
+    .er-plan-box span{display:block;color:#3d6988;font-size:12px;margin-top:4px}
+    .er-actions{display:flex;gap:10px;flex-wrap:wrap;margin-top:16px}
+    .er-primary,.er-secondary,.er-danger{border:0;border-radius:8px;padding:11px 14px;font:800 12px Inter,Segoe UI,sans-serif;cursor:pointer}
+    .er-primary{background:var(--blue);color:#fff}
+    .er-secondary{background:#fff;color:var(--ink);border:1px solid var(--line)}
+    .er-danger{background:#fff1f1;color:#b42318;border:1px solid #ffd4d4}
+    .er-report-list{display:grid;gap:10px;padding:20px}
+    .er-report-section{border:1px solid var(--line);border-radius:10px;background:#fff;overflow:hidden}
+    .er-report-section header{display:flex;align-items:flex-start;justify-content:space-between;gap:14px;padding:14px 16px;border-bottom:1px solid var(--line);background:#f8fbfd}
+    .er-report-section h3{margin:0;font-size:14px;color:#102f46}
+    .er-report-section p{margin:4px 0 0;color:var(--muted);font-size:11px}
+    .er-report-section-body{display:grid;gap:10px;padding:14px}
+    .er-report-item{border:1px solid var(--line);border-radius:8px;background:#fff;padding:14px;display:flex;align-items:center;justify-content:space-between;gap:14px}
+    .er-report-item strong{display:block;font-size:13px}
+    .er-report-item span{display:block;color:var(--muted);font-size:11px;margin-top:4px}
+    .er-report-actions{display:flex;gap:8px;flex-wrap:wrap;justify-content:flex-end}
+    .er-save-spinner{display:inline-block;width:15px;height:15px;margin-right:8px;border:2px solid currentColor;border-right-color:transparent;border-radius:50%;vertical-align:middle;animation:er-save-spin .75s linear infinite}
+    @keyframes er-save-spin{to{transform:rotate(360deg)}}
+    .er-history-dialog{width:min(680px,94vw);max-height:85vh;overflow:auto;border:1px solid var(--line);border-radius:12px;padding:20px;color:var(--ink)}
+    .er-history-dialog::backdrop{background:rgba(16,47,70,.45)}
+    .er-history-head{display:flex;justify-content:space-between;gap:16px;align-items:center}
+    .er-history-head h2{font-size:18px;margin:0}
+    .er-history-versions{display:grid;gap:10px;margin-top:16px}
+    .engineering-view{display:none}
+    .engineering-view.active{display:block}
+    .trial-layout{display:grid;gap:18px}
+    .trial-summary{grid-template-columns:repeat(6,minmax(0,1fr))}
+    .trial-list{display:grid;gap:12px}
+    .trial-set-card{border:1px solid var(--line);border-radius:10px;background:#fff;box-shadow:0 8px 22px rgba(22,42,58,.05);overflow:hidden}
+    .trial-set-card summary{display:flex;align-items:center;justify-content:space-between;gap:12px;list-style:none;cursor:pointer;padding:14px 16px;background:#f8fbfd;font:800 13px Inter,Segoe UI,sans-serif;color:#102f46}
+    .trial-set-card summary::-webkit-details-marker{display:none}
+    .trial-set-card summary:after{content:'Abrir';color:var(--blue);font-size:12px}
+    .trial-set-card[open] summary:after{content:'Cerrar'}
+    .trial-set-title{display:grid;gap:3px}
+    .trial-set-title span{font:600 11px Inter,Segoe UI,sans-serif;color:var(--muted)}
+    .trial-set-body{display:grid;gap:14px;padding:16px}
+    .trial-set-body textarea{min-height:86px}
+    .annex2-layout{display:grid;gap:18px}
+    .annex2-models{grid-template-columns:repeat(4,minmax(0,1fr))}
+    .annex2-notes{display:grid;gap:14px}
+    .annex2-notes textarea{min-height:110px}
+    .annex2-signatures{grid-template-columns:repeat(3,minmax(0,1fr))}
+    .er-frame{display:block;flex:1;width:100%;height:100%;min-height:0;border:0;background:#fff}
+    body.hub-embedded #annex1Frame{height:var(--annex1-frame-height,100vh);min-height:900px;overflow:hidden}
+    .placeholder{padding:26px 20px;color:var(--muted);font-size:13px;line-height:1.55}
+    .placeholder strong{display:block;color:var(--ink);font-size:15px;margin-bottom:5px}
+    @media(max-width:720px){
+      .er-shell{padding:14px}
+      .er-header{flex-direction:column}
+      .er-tab{flex:1 1 180px}
+      .er-panel-head{flex-direction:column}
+      .er-grid{grid-template-columns:1fr}
+      .er-field.wide{grid-column:auto}
+      .er-problem-strip,.er-problem-analysis,.er-problem-meta,.trial-summary,.annex2-models,.annex2-signatures{grid-template-columns:1fr}
+      .er-report-item{align-items:flex-start;flex-direction:column}
+    }
+  </style>
+</head>
+<body>
+  <main class="er-shell">
+    <header class="er-header">
+      <div>
+        <h1>ER</h1>
+        <p>New Model Engineering Report</p>
+      </div>
+    </header>
+
+    <nav class="er-tabs" aria-label="Apartados ER">
+      <button class="er-tab active" type="button" data-er-section="engineeringReport">Engineering Report</button>
+      <button class="er-tab" type="button" data-er-section="annex1">Annex 1 ENG Sample Check List</button>
+      <button class="er-tab" type="button" data-er-section="annex2">Annex2 Comparison Similar Model</button>
+      <button class="er-tab" type="button" data-er-section="trialSets">Trial Sets Control</button>
+    </nav>
+
+    <section class="er-section active" id="engineeringReportSection">
+      <div class="er-panel">
+        <div class="er-panel-head">
+          <div>
+            <h2>Engineering Report</h2>
+            <p>Captura los datos del formato y genera el archivo Excel con la plantilla original.</p>
+          </div>
+          <div class="er-actions" style="margin-top:0">
+            <button class="er-secondary" type="button" data-engineering-tab="entry">Llenado</button>
+            <button class="er-secondary" type="button" data-engineering-tab="reports">Reportes</button>
+          </div>
+        </div>
+        <div class="engineering-view active" id="engineeringEntryView">
+          <form class="er-card" id="engineeringForm">
+            <div class="er-grid">
+              <label class="er-field">Internal Model
+                <input id="erInternalModel" type="text" list="erModelOptions">
+              </label>
+              <label class="er-field">Model Name
+                <input id="erModelName" type="text">
+              </label>
+              <label class="er-field">Rolling #
+                <input id="erRollingNumber" type="text" list="erRollingOptions">
+              </label>
+              <label class="er-field">Model Type
+                <input id="erModelType" type="text">
+              </label>
+              <label class="er-field">Classification
+                <input id="erClassification" type="text">
+              </label>
+              <label class="er-field">Production Date
+                <input id="erProductionDate" type="date">
+              </label>
+              <label class="er-field">Issue Date
+                <input id="erIssueDate" type="date">
+              </label>
+              <label class="er-field">Line
+                <input id="erLine" type="text">
+              </label>
+              <label class="er-field">Hora correspondiente
+                <input id="erReportHour" type="time" step="60">
+              </label>
+              <label class="er-field">Engineer in Charge
+                <input id="erEngineer" type="text">
+              </label>
+            </div>
+            <datalist id="erRollingOptions"></datalist>
+            <datalist id="erModelOptions"></datalist>
+            <div class="er-plan-box">
+              <div>
+                <strong>Production Plan</strong>
+                <span id="erPlanStatus">Cargando datos del plan...</span>
+              </div>
+              <button class="er-secondary" id="refreshEngineeringPlan" type="button">Actualizar plan</button>
+            </div>
+
+            <div class="er-problem-list" id="engineeringProblemRows"></div>
+
+            <div class="er-actions">
+              <button class="er-secondary" id="addEngineeringProblem" type="button">Agregar problema</button>
+              <button class="er-secondary" id="saveEngineeringDraft" type="button" disabled>Guardar avance</button>
+              <button class="er-primary" type="submit">Exportar Excel</button>
+              <button class="er-danger" id="clearEngineeringForm" type="button">Limpiar</button>
+            </div>
+            <p id="engineeringDraftStatus" role="status" aria-live="polite"></p>
+          </form>
+        </div>
+        <div class="engineering-view" id="engineeringReportsView">
+          <div class="er-card">
+            <button type="button" class="er-secondary" id="importEngineeringReports">Importar reportes de este navegador</button>
+            <button type="button" class="er-secondary" id="refreshAllErReports">Actualizar reportes</button>
+            <p id="engineeringStorageStatus" role="status"></p>
+            <div class="er-report-search">
+              <label class="er-field">Buscar reportes por rolling
+                <input id="engineeringReportRollingSearch" type="search" autocomplete="off" aria-controls="engineeringReportItems annex1ReportItems annex2ReportItems trialSetReportItems" aria-describedby="engineeringReportSearchStatus">
+              </label>
+              <button type="button" class="er-secondary" id="clearEngineeringReportSearch">Limpiar</button>
+            </div>
+            <p id="engineeringReportSearchStatus" role="status" aria-live="polite"></p>
+          </div>
+          <div class="er-report-list" id="engineeringReportsList">
+            <section class="er-report-section">
+              <header><div><h3>Engineering Report</h3><p>Reportes individuales editables.</p></div></header>
+              <div class="er-report-section-body" id="engineeringReportItems"></div>
+            </section>
+            <section class="er-report-section">
+              <header><div><h3>Annex 1 ENG Sample Check List</h3><p>Muestras guardadas desde Annex 1.</p></div></header>
+              <div class="er-report-section-body" id="annex1ReportItems"></div>
+            </section>
+            <section class="er-report-section">
+              <header><div><h3>Annex 2 Comparison Similar Model</h3><p>Comparaciones contra modelo similar.</p></div></header>
+              <div class="er-report-section-body" id="annex2ReportItems"></div>
+            </section>
+            <section class="er-report-section">
+              <header><div><h3>Trial Sets Control</h3><p>Controles individuales por hora real.</p></div></header>
+              <div class="er-report-section-body" id="trialSetReportItems"></div>
+            </section>
+            <section class="er-report-section">
+              <header>
+                <div><h3>ER Report</h3><p>Selecciona un rolling y descarga el Excel combinado con las 4 hojas guardadas.</p></div>
+                <button class="er-primary" id="downloadErPackage" type="button">Descargar Excel 4 hojas</button>
+              </header>
+              <div class="er-report-section-body">
+                <div class="er-grid">
+                  <label class="er-field">Rolling del ER Report
+                    <input id="erPackageRolling" type="text" list="erRollingOptions">
+                  </label>
+                  <label class="er-field">Internal Model
+                    <input id="erPackageInternalModel" type="text" readonly>
+                  </label>
+                  <label class="er-field">External Model
+                    <input id="erPackageExternalModel" type="text" readonly>
+                  </label>
+                  <label class="er-field">Line
+                    <input id="erPackageLine" type="text" readonly>
+                  </label>
+                </div>
+                <div class="er-plan-box">
+                  <div>
+                    <strong>Estado del paquete ER</strong>
+                    <span id="erPackageStatus">Selecciona un rolling para buscar sus 4 reportes.</span>
+                  </div>
+                  <button class="er-secondary" id="refreshErPackage" type="button">Buscar reportes</button>
+                </div>
+                <div class="er-report-section-body" id="erPackageItems"></div>
+              </div>
+            </section>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section class="er-section" id="annex1Section">
+      <div class="er-panel">
+        <div class="er-panel-head">
+          <div>
+            <h2>Annex 1 ENG Sample Check List</h2>
+            <p>Checklist de validacion de la muestra de trial</p>
+          </div>
+        </div>
+        <iframe class="er-frame" id="annex1Frame" title="Annex 1 ENG Sample Check List" src="1st%20Sample%20checklist%20Rev01.html?v=20261022-full-width" scrolling="no"></iframe>
+      </div>
+    </section>
+
+    <section class="er-section" id="annex2Section">
+      <div class="er-panel">
+        <div class="er-panel-head">
+          <div>
+            <h2>Annex2 Comparison Similar Model</h2>
+            <p>Compara el modelo del rolling actual contra un modelo similar y genera la hoja individual.</p>
+          </div>
+        </div>
+        <form class="er-card annex2-layout" id="annex2Form">
+          <div class="er-grid annex2-models">
+            <label class="er-field">Rolling actual
+              <input id="annex2CurrentRolling" type="text" list="erRollingOptions">
+            </label>
+            <label class="er-field">Internal Model actual
+              <input id="annex2CurrentInternal" type="text" list="erModelOptions">
+            </label>
+            <label class="er-field">External Model actual
+              <input id="annex2CurrentExternal" type="text">
+            </label>
+            <label class="er-field">Line actual
+              <input id="annex2CurrentLine" type="text">
+            </label>
+            <label class="er-field">Rolling similar
+              <input id="annex2SimilarRolling" type="text" list="erRollingOptions">
+            </label>
+            <label class="er-field">Internal Model similar
+              <input id="annex2SimilarInternal" type="text" list="erModelOptions">
+            </label>
+            <label class="er-field">External Model similar
+              <input id="annex2SimilarExternal" type="text">
+            </label>
+            <label class="er-field">Line similar
+              <input id="annex2SimilarLine" type="text">
+            </label>
+          </div>
+          <div class="annex2-notes">
+            <label class="er-field">Process
+              <textarea id="annex2Process"></textarea>
+              <span class="er-evidence-panel">
+                <span class="er-evidence-actions">
+                  <input data-annex2-image-input="processImages" type="file" accept="image/*" capture="environment" multiple>
+                  <button class="er-secondary er-image-clear" type="button" data-annex2-image-clear="processImages">Quitar imagenes</button>
+                </span>
+                <span class="er-image-grid" data-annex2-image-preview="processImages"></span>
+              </span>
+            </label>
+            <label class="er-field">Electrical / Software
+              <textarea id="annex2Electrical"></textarea>
+              <span class="er-evidence-panel">
+                <span class="er-evidence-actions">
+                  <input data-annex2-image-input="electricalImages" type="file" accept="image/*" capture="environment" multiple>
+                  <button class="er-secondary er-image-clear" type="button" data-annex2-image-clear="electricalImages">Quitar imagenes</button>
+                </span>
+                <span class="er-image-grid" data-annex2-image-preview="electricalImages"></span>
+              </span>
+            </label>
+            <label class="er-field">Mechanical
+              <textarea id="annex2Mechanical"></textarea>
+              <span class="er-evidence-panel">
+                <span class="er-evidence-actions">
+                  <input data-annex2-image-input="mechanicalImages" type="file" accept="image/*" capture="environment" multiple>
+                  <button class="er-secondary er-image-clear" type="button" data-annex2-image-clear="mechanicalImages">Quitar imagenes</button>
+                </span>
+                <span class="er-image-grid" data-annex2-image-preview="mechanicalImages"></span>
+              </span>
+            </label>
+          </div>
+          <div class="er-grid annex2-signatures">
+            <label class="er-field">NPI Electrical Engineer
+              <input id="annex2ElectricalEngineer" type="text">
+            </label>
+            <label class="er-field">NPI Mechanical Engineer
+              <input id="annex2MechanicalEngineer" type="text">
+            </label>
+            <label class="er-field">NPI Process Engineer
+              <input id="annex2ProcessEngineer" type="text">
+            </label>
+          </div>
+          <div class="er-actions">
+            <button class="er-primary" type="submit">Exportar Excel</button>
+            <button class="er-secondary" id="saveAnnex2Draft" type="button" disabled>Guardar avance</button>
+            <button class="er-danger" id="clearAnnex2Form" type="button">Limpiar</button>
+          </div>
+          <p id="annex2DraftStatus" role="status" aria-live="polite"></p>
+        </form>
+      </div>
+    </section>
+
+    <section class="er-section" id="trialSetsSection">
+      <div class="er-panel">
+        <div class="er-panel-head">
+          <div>
+            <h2>Trial Sets Control</h2>
+            <p>Captura los defectos por set y genera el Excel de la hora seleccionada.</p>
+          </div>
+        </div>
+        <form class="er-card trial-layout" id="trialSetsForm">
+          <div class="er-grid">
+            <label class="er-field">Internal Model
+              <input id="trialInternalModel" type="text" list="erModelOptions">
+            </label>
+            <label class="er-field">Rolling #
+              <input id="trialRollingNumber" type="text" list="erRollingOptions">
+            </label>
+            <label class="er-field">Line
+              <input id="trialLine" type="text">
+            </label>
+            <label class="er-field">Hora correspondiente
+              <input id="trialReportHour" type="time" step="60">
+            </label>
+            <label class="er-field">Estimate
+              <input id="trialEstimateDate" type="date">
+            </label>
+          </div>
+          <div class="trial-list" id="trialSetRows" aria-label="Trial Sets Control"></div>
+          <div class="er-grid trial-summary">
+            <label class="er-field">TOTAL INPUT
+              <input id="trialTotalInput" type="number" min="0">
+            </label>
+            <label class="er-field">TOTAL OUTPUT
+              <input id="trialTotalOutput" type="number" min="0">
+            </label>
+            <label class="er-field">DEFECTIVE SETS QTY
+              <input id="trialDefectiveQty" type="number" min="0">
+            </label>
+            <label class="er-field">REPAIRED IN PROCESS
+              <input id="trialRepairedQty" type="number" min="0">
+            </label>
+            <label class="er-field">TOTAL DROP
+              <input id="trialTotalDrop" type="number" min="0">
+            </label>
+          </div>
+          <div class="er-actions">
+            <button class="er-secondary" id="addTrialSetRow" type="button">Agregar set</button>
+            <button class="er-secondary" id="saveTrialDraft" type="button" disabled>Guardar avance</button>
+            <button class="er-primary" type="submit">Exportar Excel</button>
+            <button class="er-danger" id="clearTrialSetsForm" type="button">Limpiar</button>
+          </div>
+          <p id="trialDraftStatus" role="status" aria-live="polite"></p>
+        </form>
+      </div>
+    </section>
+  </main>
+
+  <script>
+    if(new URLSearchParams(location.search).get('hub')==='1')document.body.classList.add('hub-embedded');
+
+    const sectionMap={
+      'Engineering Report':'engineeringReport',
+      'Annex 1 ENG Sample Check List':'annex1',
+      'Annex2 Comparison Similar Model':'annex2',
+      'Trial Sets Control':'trialSets',
+      engineeringReports:'engineeringReport',
+      annex1Capture:'annex1',
+      annex1Generated:'annex1',
+      engineeringReport:'engineeringReport',
+      annex1:'annex1',
+      annex2:'annex2',
+      trialSets:'trialSets'
+    };
+
+    const ENGINEERING_TEMPLATE='templates/New%20Model%20Engineering%20Report.xlsx';
+    const ENGINEERING_REPORTS_KEY='engineering:reports:v1';
+    const ANNEX2_REPORTS_KEY='annex2-comparison:reports:v1';
+    const TRIAL_REPORTS_KEY='trial-sets-control:reports:v1';
+    let engineeringReports=loadEngineeringReports();
+    let annex1Reports=[];
+    let annex2Reports=loadAnnex2Reports();
+    let trialSetReports=loadTrialSetReports();
+    let engineeringEditingReport=null;
+    let annex2EditingReport=null;
+    let trialEditingReport=null;
+    let annex2Images={processImages:[],electricalImages:[],mechanicalImages:[]};
+    let engineeringPlanRows=[];
+    let engineeringPlanRequest=0;
+    let engineeringPlanNotice='';
+    let formDrafts;
+    let formDraftsReady;
+
+    function escapeHtml(value){
+      return String(value ?? '').replace(/[&<>"']/g,character=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[character]));
+    }
+
+    function normalizeLookup(value){
+      return String(value ?? '').normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/\s+/g,' ').trim().toLowerCase();
+    }
+
+    function compactPlanKey(value){
+      return normalizeLookup(value).replace(/[^a-z0-9]/g,'');
+    }
+
+    function planValue(record,fields){
+      for(const field of fields){
+        let value=record?.[field] ?? record?.canonical?.[field] ?? record?.raw?.[field] ?? record?.importedRaw?.[field];
+        if((value===undefined||value===null||!String(value).trim())&&record?.raw){
+          const key=Object.keys(record.raw).find(rawKey=>compactPlanKey(rawKey)===compactPlanKey(field));
+          if(key)value=record.raw[key];
+        }
+        if((value===undefined||value===null||!String(value).trim())&&record?.importedRaw){
+          const key=Object.keys(record.importedRaw).find(rawKey=>compactPlanKey(rawKey)===compactPlanKey(field));
+          if(key)value=record.importedRaw[key];
+        }
+        if(value!==undefined&&value!==null&&String(value).trim())return String(value).trim();
+      }
+      return '';
+    }
+
+    function planRolling(record){return planValue(record,['rolling','orderNo','order_no','orderNumber','basePlanNumber']);}
+    function planInternalModel(record){return planValue(record,['internalModel','fgModel','modelName','model','materialDescription','sku']);}
+    function planCustomerModel(record){return planValue(record,['customerModel','customer','externalModel','clientModel','sku']);}
+    function planLine(record){return planValue(record,['line','productionLine']);}
+    function planMaterialType(record){return planValue(record,['materialType','packagingMethod','packingMethod']);}
+    function planProductionDate(record){
+      const value=planValue(record,['productionDate','planDate','date']);
+      return value ? String(value).slice(0,10) : '';
+    }
+
+    function setEngineeringPlanStatus(message,error=false){
+      const status=document.getElementById('erPlanStatus');
+      if(!status)return;
+      status.textContent=message;
+      status.style.color=error?'#b42318':'#3d6988';
+    }
+
+    async function loadEngineeringPlanRows(){
+      const request=++engineeringPlanRequest;
+      setEngineeringPlanStatus('Cargando Production Plan...');
+      try{
+        const {loadErProductionPlan}=await import('./production-plan.js');
+        const result=await loadErProductionPlan();
+        if(request!==engineeringPlanRequest)return engineeringPlanRows;
+        engineeringPlanRows=result.rows;
+        engineeringPlanNotice=result.notice;
+        populateEngineeringPlanOptions();
+        return engineeringPlanRows;
+      }catch(error){
+        if(request!==engineeringPlanRequest)return engineeringPlanRows;
+        engineeringPlanRows=[];
+        engineeringPlanNotice='';
+        setEngineeringPlanStatus(error.message||'No se pudo cargar Production Plan.',true);
+        return [];
+      }
+    }
+
+    function populateEngineeringPlanOptions(){
+      const rollingOptions=document.getElementById('erRollingOptions');
+      const modelOptions=document.getElementById('erModelOptions');
+      const rollingMap=new Map();
+      const modelMap=new Map();
+      engineeringPlanRows.forEach(record=>{
+        const rolling=planRolling(record);
+        const internalModel=planInternalModel(record);
+        if(rolling&&!rollingMap.has(rolling))rollingMap.set(rolling,record);
+        if(internalModel&&!modelMap.has(normalizeLookup(internalModel)))modelMap.set(normalizeLookup(internalModel),record);
+      });
+      if(rollingOptions)rollingOptions.innerHTML=[...rollingMap].map(([rolling,record])=>`<option value="${escapeHtml(rolling)}" label="${escapeHtml([planInternalModel(record),planCustomerModel(record),planLine(record)].filter(Boolean).join(' | '))}"></option>`).join('');
+      if(modelOptions)modelOptions.innerHTML=[...modelMap.values()].map(record=>`<option value="${escapeHtml(planInternalModel(record))}" label="${escapeHtml([planCustomerModel(record),planRolling(record)].filter(Boolean).join(' | '))}"></option>`).join('');
+      setEngineeringPlanStatus(`${engineeringPlanNotice} ${engineeringPlanRows.length.toLocaleString()} registros del Production Plan listos. Selecciona Rolling para autollenar.`.trim());
+    }
+
+    function findPlanRecordByValues(rollingValue,modelValue){
+      const rolling=normalizeLookup(rollingValue);
+      const model=normalizeLookup(modelValue);
+      if(rolling){
+        const match=engineeringPlanRows.find(record=>normalizeLookup(planRolling(record))===rolling);
+        return match||null;
+      }
+      if(model){
+        const match=engineeringPlanRows.find(record=>normalizeLookup(planInternalModel(record))===model);
+        if(match)return match;
+      }
+      return null;
+    }
+
+    function findEngineeringPlanRecord(){
+      return findPlanRecordByValues(document.getElementById('erRollingNumber')?.value,document.getElementById('erInternalModel')?.value);
+    }
+
+    function findTrialPlanRecord(){
+      return findPlanRecordByValues(document.getElementById('trialRollingNumber')?.value,document.getElementById('trialInternalModel')?.value);
+    }
+
+    function findAnnex2PlanRecord(prefix){
+      return findPlanRecordByValues(document.getElementById(`annex2${prefix}Rolling`)?.value,document.getElementById(`annex2${prefix}Internal`)?.value);
+    }
+
+    function applyEngineeringPlanRecord(record){
+      if(!record)return false;
+      document.getElementById('erRollingNumber').value=planRolling(record);
+      document.getElementById('erInternalModel').value=planInternalModel(record);
+      document.getElementById('erModelName').value=planCustomerModel(record);
+      document.getElementById('erLine').value=planLine(record);
+      document.getElementById('erModelType').value=planMaterialType(record);
+      const productionDate=planProductionDate(record)||record.schedules?.[0]?.date||'';
+      document.getElementById('erProductionDate').value=String(productionDate).slice(0,10);
+      setEngineeringPlanStatus(`${engineeringPlanNotice} Autollenado desde Production Plan: ${planRolling(record)||planInternalModel(record)}`.trim());
+      return true;
+    }
+
+    function openEngineeringTab(tab='entry'){
+      document.getElementById('engineeringEntryView')?.classList.toggle('active',tab==='entry');
+      document.getElementById('engineeringReportsView')?.classList.toggle('active',tab==='reports');
+      if(tab==='reports')refreshEngineeringReports();
+      return true;
+    }
+
+    function openErSection(section='engineeringReport'){
+      const target=sectionMap[section] || 'engineeringReport';
+      document.querySelectorAll('.er-tab').forEach(button=>{
+        button.classList.toggle('active',button.dataset.erSection===target);
+      });
+      document.querySelectorAll('.er-section').forEach(panel=>{
+        panel.classList.toggle('active',panel.id===`${target}Section`);
+      });
+      if(target==='engineeringReport')openEngineeringTab(section==='engineeringReports'?'reports':'entry');
+      window.scrollTo?.(0,0);
+      return true;
+    }
+
+    function openAnnex1Tab(tab='capture'){
+      openErSection('annex1');
+      const frame=document.getElementById('annex1Frame');
+      const openTab=()=>{
+        try{
+          frame?.contentWindow?.showAnnexTab?.(tab);
+          frame?.contentWindow?.scrollTo?.(0,0);
+        }catch(error){
+          console.warn('No se pudo abrir el apartado de Annex 1:',error);
+        }
+      };
+      if(frame?.contentDocument?.readyState==='complete')openTab();
+      else frame?.addEventListener('load',openTab,{once:true});
+      return true;
+    }
+
+    document.querySelectorAll('.er-tab').forEach(button=>{
+      button.addEventListener('click',()=>openErSection(button.dataset.erSection));
+    });
+
+    function reportErHeight(){
+      if(window.parent===window)return;
+      const shell=document.querySelector('.er-shell');
+      const height=Math.max(shell.scrollHeight,shell.offsetHeight);
+      window.parent.postMessage({type:'er:height',height},location.origin);
+    }
+
+    window.addEventListener('message',event=>{
+      if(event.source!==document.getElementById('annex1Frame')?.contentWindow)return;
+      if(event.data?.type!=='annex1:height')return;
+      const height=Math.max(900,Number(event.data.height)||0);
+      document.documentElement.style.setProperty('--annex1-frame-height',`${height}px`);
+      requestAnimationFrame(reportErHeight);
+    });
+
+    if(window.parent!==window){
+      window.addEventListener('load',reportErHeight);
+      window.addEventListener('resize',reportErHeight);
+      if('ResizeObserver' in window)new ResizeObserver(reportErHeight).observe(document.body);
+      setTimeout(reportErHeight,300);
+    }
+
+    window.hubOpenErSection=function(section){
+      if(section==='engineeringReports')return openErSection('engineeringReports');
+      if(section==='annex1Capture')return openAnnex1Tab('capture');
+      if(section==='annex1Generated')return openErSection('engineeringReports');
+      return openErSection(section);
+    };
+
+    function loadEngineeringReports(){
+      try{return JSON.parse(localStorage.getItem(ENGINEERING_REPORTS_KEY)||'[]')}
+      catch{return []}
+    }
+
+    function loadAnnex2Reports(){
+      try{return JSON.parse(localStorage.getItem(ANNEX2_REPORTS_KEY)||'[]')}
+      catch{return []}
+    }
+
+    function loadTrialSetReports(){
+      try{return JSON.parse(localStorage.getItem(TRIAL_REPORTS_KEY)||'[]')}
+      catch{return []}
+    }
+
+    async function refreshEngineeringReports(){
+      const status=document.getElementById('engineeringStorageStatus');
+      try{
+        const [engineeringRemote,annex1Remote,annex2Remote,trialRemote]=await Promise.all([
+          ErReportStorage.list('engineeringReport'),
+          ErReportStorage.list('annex1'),
+          ErReportStorage.list('annex2'),
+          ErReportStorage.list('trialSetsControl')
+        ]);
+        const ids=new Set(engineeringRemote.map(report=>report.id));
+        const local=loadEngineeringReports().filter(report=>!ids.has(report.id));
+        engineeringReports=[...engineeringRemote,...local];
+        annex1Reports=annex1Remote;
+        annex2Reports=annex2Remote;
+        trialSetReports=trialRemote;
+        status.textContent=local.length?`${local.length} reporte(s) de Engineering Report de este navegador pendientes de importar.`:'';
+      }catch(error){status.textContent=`No se pudieron consultar los reportes compartidos: ${error.message}`;}
+      renderEngineeringReports();
+    }
+
+    document.getElementById('importEngineeringReports').addEventListener('click',async event=>{
+      const button=event.currentTarget;button.disabled=true;
+      try{
+        const existing=new Set((await ErReportStorage.list('engineeringReport')).map(report=>report.id));
+        for(const record of loadEngineeringReports())if(!existing.has(record.id))await ErReportStorage.save({...record,type:'engineeringReport',status:'completed',expectedVersion:0});
+        await refreshEngineeringReports();
+        document.getElementById('engineeringStorageStatus').textContent='Reportes importados. La copia original del navegador se conserva.';
+      }catch(error){document.getElementById('engineeringStorageStatus').textContent=error.message;}
+      finally{button.disabled=false;}
+    });
+
+    function engineeringProblemTemplate(problem={}){
+      const card=document.createElement('article');
+      card.className='er-problem-card';
+      card.innerHTML=`
+        <div class="er-problem-card-head">
+          <strong>Problem / Action item</strong>
+          <button class="er-danger" type="button" data-remove-er-row>Quitar</button>
+        </div>
+        <div class="er-problem-body">
+          <div class="er-problem-strip">
+            <label class="er-field">Item #
+              <input data-er-problem="item" value="${escapeHtml(problem.item||'')}">
+            </label>
+            <label class="er-field">Problem
+              <textarea data-er-problem="problem">${escapeHtml(problem.problem||'')}</textarea>
+            </label>
+            <label class="er-field">Defect %
+              <input data-er-problem="defect" value="${escapeHtml(problem.defect||'')}">
+            </label>
+          </div>
+          <div class="er-problem-analysis">
+            <label class="er-field">Cause
+              <textarea data-er-problem="cause">${escapeHtml(problem.cause||'')}</textarea>
+              <span class="er-evidence-panel">
+                <span class="er-evidence-actions">
+                  <input data-er-image-input="causeImages" type="file" accept="image/*" capture="environment" multiple>
+                  <button class="er-secondary er-image-clear" type="button" data-er-image-clear="causeImages">Quitar imagenes</button>
+                </span>
+                <span class="er-image-grid" data-er-image-preview="causeImages"></span>
+              </span>
+            </label>
+            <label class="er-field">Actions
+              <textarea data-er-problem="actions">${escapeHtml(problem.actions||'')}</textarea>
+              <span class="er-evidence-panel">
+                <span class="er-evidence-actions">
+                  <input data-er-image-input="actionsImages" type="file" accept="image/*" capture="environment" multiple>
+                  <button class="er-secondary er-image-clear" type="button" data-er-image-clear="actionsImages">Quitar imagenes</button>
+                </span>
+                <span class="er-image-grid" data-er-image-preview="actionsImages"></span>
+              </span>
+            </label>
+          </div>
+          <div class="er-problem-meta">
+            <label class="er-field">Responsible
+              <input data-er-problem="responsible" value="${escapeHtml(problem.responsible||'')}">
+            </label>
+            <label class="er-field">Due Date
+              <input data-er-problem="dueDate" type="date" value="${escapeHtml(problem.dueDate||'')}">
+            </label>
+            <label class="er-field">Category defect
+              <input data-er-problem="category" value="${escapeHtml(problem.category||'')}">
+            </label>
+            <label class="er-field">Status
+              <select data-er-problem="status">
+                <option value=""></option>${['Open','In process','Closed'].map(status=>`<option value="${status}" ${problem.status===status?'selected':''}>${status}</option>`).join('')}
+              </select>
+            </label>
+          </div>
+        </div>
+      `;
+      card.__engineeringImages={
+        causeImages:[...(problem.causeImages||[]),...(problem.causeImage?[problem.causeImage]:[])].filter(Boolean),
+        actionsImages:[...(problem.actionsImages||[]),...(problem.actionsImage?[problem.actionsImage]:[])].filter(Boolean)
+      };
+      return card;
+    }
+
+    function addEngineeringProblem(problem={}){
+      const body=document.getElementById('engineeringProblemRows');
+      const card=engineeringProblemTemplate(problem);
+      bindEngineeringProblemCard(card);
+      renderEngineeringImagePreviews(card,'causeImages');
+      renderEngineeringImagePreviews(card,'actionsImages');
+      body.appendChild(card);
+    }
+
+    function loadImage(source){
+      return new Promise((resolve,reject)=>{
+        const image=new Image();
+        image.onload=()=>resolve(image);
+        image.onerror=()=>reject(new Error('No fue posible leer esta imagen.'));
+        image.src=source;
+      });
+    }
+
+    async function prepareEngineeringImage(file){
+      if(!file?.size)return null;
+      if(file.size>20*1024*1024)throw new Error('La imagen no puede superar 20 MB.');
+      const source=URL.createObjectURL(file);
+      try{
+        const image=await loadImage(source);
+        const scale=Math.min(1,1280/image.naturalWidth,960/image.naturalHeight);
+        const canvas=document.createElement('canvas');
+        canvas.width=Math.max(1,Math.round(image.naturalWidth*scale));
+        canvas.height=Math.max(1,Math.round(image.naturalHeight*scale));
+        canvas.getContext('2d').drawImage(image,0,0,canvas.width,canvas.height);
+        const dataUrl=canvas.toDataURL('image/jpeg',.78);
+        const baseName=String(file.name||'evidence').replace(/\.[^.]+$/,'')||'evidence';
+        return {name:`${baseName}.jpg`,dataUrl,width:canvas.width,height:canvas.height};
+      }finally{
+        URL.revokeObjectURL(source);
+      }
+    }
+
+    function bindEngineeringProblemCard(card){
+      card.querySelector('[data-remove-er-row]').addEventListener('click',()=>card.remove());
+      card.querySelectorAll('[data-er-image-input]').forEach(input=>{
+        input.addEventListener('change',async ()=>{
+          try{
+            const key=input.dataset.erImageInput;
+            const images=await Promise.all([...input.files].map(file=>prepareEngineeringImage(file)));
+            const validImages=images.filter(Boolean);
+            if(!validImages.length)return;
+            card.__engineeringImages=card.__engineeringImages||{causeImages:[],actionsImages:[]};
+            card.__engineeringImages[key]=[...(card.__engineeringImages[key]||[]),...validImages].slice(0,6);
+            renderEngineeringImagePreviews(card,key);
+            input.value='';
+          }catch(error){
+            input.value='';
+            alert(error.message||'No se pudo cargar la imagen.');
+          }
+        });
+      });
+      card.querySelectorAll('[data-er-image-clear]').forEach(button=>{
+        button.addEventListener('click',()=>{
+          const key=button.dataset.erImageClear;
+          card.__engineeringImages=card.__engineeringImages||{causeImages:[],actionsImages:[]};
+          card.__engineeringImages[key]=[];
+          renderEngineeringImagePreviews(card,key);
+          const input=card.querySelector(`[data-er-image-input="${key}"]`);
+          if(input)input.value='';
+        });
+      });
+    }
+
+    function renderEngineeringImagePreviews(card,key){
+      const list=card.querySelector(`[data-er-image-preview="${key}"]`);
+      if(!list)return;
+      const images=card.__engineeringImages?.[key]||[];
+      list.innerHTML=imagePreviewMarkup(images,(keyName,index)=>`${keyName}:${index}`,key);
+      list.querySelectorAll('[data-remove-image]').forEach(button=>{
+        button.addEventListener('click',()=>{
+          const [targetKey,index]=button.dataset.removeImage.split(':');
+          card.__engineeringImages[targetKey].splice(Number(index),1);
+          renderEngineeringImagePreviews(card,targetKey);
+        });
+      });
+    }
+
+    function imagePreviewMarkup(images,idFactory,key='images'){
+      return images.map((image,index)=>`
+        <span class="er-image-chip">
+          ${image.dataUrl?`<img src="${escapeHtml(image.dataUrl)}" alt="${escapeHtml(image.name||image.photoName||'Evidencia')}">`:`<span style="display:grid;place-items:center;height:92px;padding:6px;text-align:center;color:#6f7c89">${escapeHtml(image.name||image.photoName||'Imagen guardada')}</span>`}
+          <button type="button" data-remove-image="${escapeHtml(idFactory(key,index))}" aria-label="Quitar imagen">x</button>
+        </span>
+      `).join('');
+    }
+
+    function renderAnnex2ImagePreviews(key){
+      const list=document.querySelector(`[data-annex2-image-preview="${key}"]`);
+      if(!list)return;
+      list.innerHTML=imagePreviewMarkup(annex2Images[key]||[],(keyName,index)=>`${keyName}:${index}`,key);
+      list.querySelectorAll('[data-remove-image]').forEach(button=>{
+        button.addEventListener('click',()=>{
+          const [targetKey,index]=button.dataset.removeImage.split(':');
+          annex2Images[targetKey].splice(Number(index),1);
+          renderAnnex2ImagePreviews(targetKey);
+        });
+      });
+    }
+
+    function bindAnnex2ImageInputs(){
+      document.querySelectorAll('[data-annex2-image-input]').forEach(input=>{
+        input.addEventListener('change',async ()=>{
+          try{
+            const key=input.dataset.annex2ImageInput;
+            const images=(await Promise.all([...input.files].map(file=>prepareEngineeringImage(file)))).filter(Boolean);
+            annex2Images[key]=[...(annex2Images[key]||[]),...images].slice(0,6);
+            renderAnnex2ImagePreviews(key);
+            input.value='';
+          }catch(error){input.value='';alert(error.message||'No se pudo cargar la imagen.');}
+        });
+      });
+      document.querySelectorAll('[data-annex2-image-clear]').forEach(button=>{
+        button.addEventListener('click',()=>{
+          const key=button.dataset.annex2ImageClear;
+          annex2Images[key]=[];
+          renderAnnex2ImagePreviews(key);
+          const input=document.querySelector(`[data-annex2-image-input="${key}"]`);
+          if(input)input.value='';
+        });
+      });
+    }
+
+    function collectEngineeringValues(){
+      const field=id=>document.getElementById(id)?.value?.trim()||'';
+      const problems=[...document.querySelectorAll('#engineeringProblemRows .er-problem-card')].map(card=>{
+        const get=name=>card.querySelector(`[data-er-problem="${name}"]`)?.value?.trim()||'';
+        return {
+          item:get('item'),
+          problem:get('problem'),
+          defect:get('defect'),
+          cause:get('cause'),
+          causeImages:card.__engineeringImages?.causeImages||[],
+          actions:get('actions'),
+          actionsImages:card.__engineeringImages?.actionsImages||[],
+          responsible:get('responsible'),
+          dueDate:get('dueDate'),
+          category:get('category'),
+          status:get('status')
+        };
+      }).filter(problem=>[
+        problem.item,
+        problem.problem,
+        problem.defect,
+        problem.cause,
+        problem.causeImages?.length,
+        problem.actions,
+        problem.actionsImages?.length,
+        problem.responsible,
+        problem.dueDate,
+        problem.category
+      ].some(Boolean));
+      return {
+        internalModel:field('erInternalModel'),
+        modelName:field('erModelName'),
+        rollingNumber:field('erRollingNumber'),
+        modelType:field('erModelType'),
+        classification:field('erClassification'),
+        productionDate:field('erProductionDate'),
+        issueDate:field('erIssueDate'),
+        line:field('erLine'),
+        reportHour:normalizeReportHour(field('erReportHour')),
+        engineer:field('erEngineer'),
+        problems
+      };
+    }
+
+    function normalizeReportHour(value){
+      const text=String(value||'').trim();
+      const match=text.match(/^([01]\d|2[0-3]):([0-5]\d)$/);
+      if(match)return `${match[1]}:${match[2]}`;
+      const loose=text.match(/\b([01]?\d|2[0-3])(?::([0-5]\d))?\b/);
+      if(!loose)return '';
+      return `${String(Number(loose[1])).padStart(2,'0')}:${loose[2]||'00'}`;
+    }
+
+    function reportHourLabel(value){
+      return normalizeReportHour(value);
+    }
+
+    function reportHourFileToken(value){
+      return normalizeReportHour(value).replace(':','');
+    }
+
+    function reportHourSheetName(value){
+      return normalizeReportHour(value).replace(':','-');
+    }
+
+    function engineeringFileName(values){
+      const rolling=(values.rollingNumber||values.internalModel||values.modelName||'Engineering_Report').replace(/[^a-zA-Z0-9._-]/g,'_');
+      return `New_Model_Engineering_Report_${rolling}_${reportHourFileToken(values.reportHour)}_${new Date().toISOString().slice(0,10)}.xlsx`;
+    }
+
+    function keepOnlyCorrespondingWorksheet(workbook,preferredName,hour){
+      const hourText=normalizeReportHour(hour);
+      const hourNumber=String(Number(hourText.slice(0,2)));
+      const hourPatterns=[
+        new RegExp(hourText.replace(':','[:hH]?'),'i'),
+        new RegExp(`(^|\\D)${hourNumber}(\\D|$)`,'i'),
+        new RegExp(`h(?:ora|our)?\\s*${hourNumber}`,'i')
+      ];
+      const preferred=workbook.getWorksheet(preferredName);
+      const hourSheet=hourText?workbook.worksheets.find(worksheet=>hourPatterns.some(pattern=>pattern.test(worksheet.name))):null;
+      const selected=hourSheet||preferred||workbook.worksheets[0];
+      workbook.worksheets.slice().forEach(worksheet=>{
+        if(worksheet.id!==selected.id)workbook.removeWorksheet(worksheet.id);
+      });
+      selected.name=preferredName;
+      return selected;
+    }
+
+    async function buildEngineeringWorkbook(values){
+      values=await ErReportStorage.engineeringValues(values);
+      if(!window.ExcelJS)throw new Error('No se cargo la libreria para generar Excel con imagenes.');
+      const response=await fetch(ENGINEERING_TEMPLATE,{cache:'no-store'});
+      if(!response.ok)throw new Error(`No se pudo cargar la plantilla Engineering Report: HTTP ${response.status}`);
+      const workbook=new ExcelJS.Workbook();
+      await workbook.xlsx.load(await response.arrayBuffer());
+      const sheet=keepOnlyCorrespondingWorksheet(workbook,'Engineering Report',values.reportHour);
+      sheet.getCell('C3').value=values.internalModel;
+      sheet.getCell('E3').value=`Model type: ${values.modelType}`;
+      sheet.getCell('H3').value=values.productionDate;
+      sheet.getCell('I3').value=`Model Classification: ${values.classification}`;
+      sheet.getCell('K3').value=values.issueDate;
+      sheet.getCell('C4').value=values.modelName;
+      sheet.getCell('E4').value=`Line: ${values.line}`;
+      sheet.getCell('G4').value=`Engineer in Charge: ${values.engineer}`;
+      sheet.getCell('K4').value=reportHourLabel(values.reportHour);
+      values.problems.forEach((problem,index)=>{
+        const row=7+index;
+        const causeImages=problem.causeImages||[];
+        const actionsImages=problem.actionsImages||[];
+        const imageRows=Math.max(Math.ceil(causeImages.length/2),Math.ceil(actionsImages.length/2),0);
+        const currentHeight=sheet.getRow(row).height||72;
+        sheet.getRow(row).height=imageRows?Math.max(currentHeight,150+(imageRows*86)):currentHeight;
+        sheet.getCell(`A${row}`).value=problem.item||index+1;
+        sheet.getCell(`B${row}`).value=problem.problem;
+        sheet.getCell(`E${row}`).value=problem.defect;
+        sheet.getCell(`F${row}`).value=problem.cause;
+        sheet.getCell(`G${row}`).value=problem.actions;
+        sheet.getCell(`I${row}`).value=problem.responsible;
+        sheet.getCell(`J${row}`).value=problem.dueDate;
+        sheet.getCell(`K${row}`).value=problem.category;
+        sheet.getCell(`L${row}`).value=problem.status;
+        [2,6,7].forEach(column=>{
+          sheet.getCell(row,column).alignment={vertical:'top',wrapText:true};
+        });
+        addEngineeringImages(workbook,sheet,causeImages,{col:5.04,row:row-0.92,width:112,height:78});
+        addEngineeringImages(workbook,sheet,actionsImages,{col:6.04,row:row-0.92,width:118,height:78});
+      });
+      const buffer=await workbook.xlsx.writeBuffer();
+      const cleanBuffer=await sanitizeEngineeringWorkbookBuffer(buffer);
+      return new Blob([cleanBuffer],{type:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'});
+    }
+
+    async function sanitizeEngineeringWorkbookBuffer(buffer){
+      if(!window.JSZip)return buffer;
+      const zip=await JSZip.loadAsync(buffer);
+      const drawingFiles=Object.keys(zip.files).filter(path=>/^xl\/drawings\/drawing\d+\.xml$/.test(path));
+      await Promise.all(drawingFiles.map(async path=>{
+        const file=zip.file(path);
+        if(!file)return;
+        const xml=await file.async('string');
+        const cleanXml=xml.replace(/<a:extLst>[\s\S]*?<a16:creationId[\s\S]*?<\/a:extLst>/g,'');
+        if(cleanXml!==xml)zip.file(path,cleanXml);
+      }));
+      return zip.generateAsync({type:'arraybuffer',compression:'DEFLATE'});
+    }
+
+    function dataUrlToArrayBuffer(dataUrl){
+      const base64=String(dataUrl||'').split(',').pop()||'';
+      const binary=atob(base64);
+      const bytes=new Uint8Array(binary.length);
+      for(let index=0;index<binary.length;index+=1)bytes[index]=binary.charCodeAt(index);
+      return bytes.buffer;
+    }
+
+    function addEngineeringImage(workbook,sheet,dataUrl,box){
+      const imageId=workbook.addImage({buffer:dataUrlToArrayBuffer(dataUrl),extension:'jpeg'});
+      sheet.addImage(imageId,{tl:{col:box.col,row:box.row},ext:{width:box.width,height:box.height},editAs:'oneCell'});
+    }
+
+    function addEngineeringImages(workbook,sheet,images,box){
+      images.filter(image=>image?.dataUrl).slice(0,6).forEach((image,index)=>{
+        const columnOffset=index%2;
+        const rowOffset=Math.floor(index/2)*.78;
+        addEngineeringImage(workbook,sheet,image.dataUrl,{...box,col:box.col+(columnOffset*.9),row:box.row+rowOffset});
+      });
+    }
+
+    function downloadBlob(blob,name){
+      const url=URL.createObjectURL(blob);
+      const link=document.createElement('a');
+      link.href=url;
+      link.download=name;
+      document.body.appendChild(link);
+      link.click();
+      link.remove();
+      setTimeout(()=>URL.revokeObjectURL(url),1000);
+    }
+
+    async function exportEngineeringReport(){
+      await formDraftsReady;
+      const values=collectEngineeringValues();
+      const blob=await buildEngineeringWorkbook(values);
+
+      downloadBlob(blob,engineeringFileName(values));
+    }
+
+    function loadEngineeringValues(values={}){
+      document.getElementById('erInternalModel').value=values.internalModel||'';
+      document.getElementById('erModelName').value=values.modelName||'';
+      document.getElementById('erRollingNumber').value=values.rollingNumber||'';
+      document.getElementById('erModelType').value=values.modelType||'';
+      document.getElementById('erClassification').value=values.classification||'';
+      document.getElementById('erProductionDate').value=values.productionDate||'';
+      document.getElementById('erIssueDate').value=values.issueDate||'';
+      document.getElementById('erLine').value=values.line||'';
+      document.getElementById('erReportHour').value=normalizeReportHour(values.reportHour);
+      document.getElementById('erEngineer').value=values.engineer||'';
+      document.getElementById('engineeringProblemRows').innerHTML='';
+      (values.problems?.length?values.problems:[{}]).forEach(problem=>addEngineeringProblem(problem));
+    }
+
+    function renderEngineeringReports(){
+      const query=normalizeRolling(document.getElementById('engineeringReportRollingSearch').value);
+      const sections=[
+        ['engineeringReportItems',engineeringReports,'engineeringReport'],
+        ['annex1ReportItems',annex1Reports,'annex1'],
+        ['annex2ReportItems',annex2Reports,'annex2'],
+        ['trialSetReportItems',trialSetReports,'trialSetsControl']
+      ];
+      let count=0;
+      sections.forEach(([containerId,reports,type])=>{
+        const filtered=query?reports.filter(report=>normalizeRolling(reportRolling(report)).includes(query)):reports;
+        count+=filtered.length;
+        renderReportSection(containerId,filtered,type,Boolean(query));
+      });
+      document.getElementById('engineeringReportSearchStatus').textContent=query
+        ?`${count} reporte(s) encontrados para el rolling buscado.`
+        :'Escribe un rolling para filtrar los cuatro apartados. Borra la búsqueda para ver todos los reportes.';
+    }
+
+    function reportTypeLabel(type){
+      return {engineeringReport:'Engineering Report',annex1:'Annex 1',annex2:'Annex 2',trialSetsControl:'Trial Sets Control'}[type]||type;
+    }
+
+    function renderReportSection(containerId,reports,type,searching=false){
+      const container=document.getElementById(containerId);
+      if(!container)return;
+      if(!reports.length){
+        container.innerHTML=`<div class="placeholder"><strong>${escapeHtml(reportTypeLabel(type))}</strong>${searching?'No hay reportes para el rolling buscado.':'Todavia no hay reportes guardados.'}</div>`;
+        return;
+      }
+      container.innerHTML=reports.map(report=>`
+        <article class="er-report-item">
+          <div>
+            <strong>${escapeHtml(report.name||report.reportNumber||reportTypeLabel(type))}</strong>
+            <span>${escapeHtml(new Date(report.date).toLocaleString())} · ${escapeHtml(report.rollingNumber||report.order||report.internalModel||report.modelName||'Sin modelo')} · v${escapeHtml(report.version||1)}</span>
+          </div>
+          <div class="er-report-actions">
+            <button class="er-primary" type="button" data-download-report>Descargar</button>
+            <button class="er-secondary" type="button" data-edit-report>Editar</button>
+            ${report.storage==='neon-r2'||report.summaryOnly?'<button class="er-secondary" type="button" data-history-report>Historial</button>':''}
+            <button class="er-danger" type="button" data-delete-report>Borrar</button>
+          </div>
+        </article>
+      `).join('');
+      container.querySelectorAll('.er-report-item').forEach((item,index)=>{
+        const report=reports[index];
+        item.querySelector('[data-download-report]')?.addEventListener('click',()=>downloadIndividualReport(type,report));
+        item.querySelector('[data-edit-report]')?.addEventListener('click',async event=>{
+          const button=event.currentTarget;
+          if(button.disabled)return;
+          button.disabled=true;
+          button.innerHTML='<span class="er-save-spinner" aria-hidden="true"></span>Cargando…';
+          try{await editIndividualReport(type,report);}
+          finally{button.disabled=false;button.textContent='Editar';}
+        });
+        item.querySelector('[data-open-report]')?.addEventListener('click',()=>editIndividualReport(type,report));
+        item.querySelector('[data-delete-report]')?.addEventListener('click',()=>deleteIndividualReport(type,report));
+        item.querySelector('[data-history-report]')?.addEventListener('click',()=>showReportHistory(type,report));
+      });
+    }
+
+    async function fullReport(report){
+      if(report.historyVersion){
+        return {...await ErReportStorage.get(report.id,{version:report.historyVersion}),storage:'history',summaryOnly:false};
+      }
+      if(report.storage!=='neon-r2'&&!report.summaryOnly)return report;
+      try{return await ErReportStorage.get(report.id);}
+      catch(error){
+        await formDraftsReady;
+        const recovery=await formDrafts?.recover(report.type,report.id);
+        if(recovery)return {...report,values:recovery.values,version:recovery.editing.version,summaryOnly:false,recoveredFromBrowser:true};
+        throw error;
+      }
+    }
+
+    async function showReportHistory(type,report){
+      let dialog=document.getElementById('erReportHistory');
+      if(!dialog){
+        dialog=document.createElement('dialog');
+        dialog.id='erReportHistory';
+        dialog.className='er-history-dialog';
+        dialog.setAttribute('aria-labelledby','erHistoryTitle');
+        dialog.innerHTML='<div class="er-history-head"><h2 id="erHistoryTitle">Historial de versiones</h2><button class="er-secondary" type="button" data-close-history>Cerrar</button></div><p data-history-name></p><p role="status" aria-live="polite" data-history-status></p><div class="er-history-versions" data-history-versions></div>';
+        dialog.querySelector('[data-close-history]').addEventListener('click',()=>dialog.close());
+        document.body.appendChild(dialog);
+      }
+      const message=dialog.querySelector('[data-history-status]');
+      const list=dialog.querySelector('[data-history-versions]');
+      dialog.dataset.reportId=report.id;
+      dialog.querySelector('[data-history-name]').textContent=report.name||report.reportNumber||reportTypeLabel(type);
+      list.replaceChildren();
+      message.textContent='Consultando versiones…';
+      if(!dialog.open)dialog.showModal();
+      try{
+        const data=await ErReportStorage.history(report.id);
+        if(!dialog.open||dialog.dataset.reportId!==report.id)return;
+        message.textContent=data.versions.length?'Cada restauración crea una nueva versión y conserva las anteriores.':'Todavía no hay versiones respaldadas. Los nuevos guardados conservarán su historial y una segunda copia del contenido.';
+        data.versions.forEach(version=>{
+          const item=document.createElement('article');
+          item.className='er-report-item';
+          const info=document.createElement('div');
+          const title=document.createElement('strong');
+          title.textContent=`Versión ${version.version}${version.isCurrent?' · Actual':''}`;
+          const detail=document.createElement('span');
+          detail.textContent=`${version.date?new Date(version.date).toLocaleString():''} · ${version.backedUp===null?'Versión conservada':version.backedUp?'Con respaldo':'Respaldo no disponible'}`;
+          info.append(title,detail);
+          const actions=document.createElement('div');
+          actions.className='er-report-actions';
+          const download=document.createElement('button');
+          download.type='button';download.className='er-primary';download.textContent='Descargar Excel';
+          download.addEventListener('click',async()=>{
+            download.disabled=true;
+            try{await downloadIndividualReport(type,{...report,historyVersion:version.version});}
+            finally{download.disabled=false;}
+          });
+          const restore=document.createElement('button');
+          restore.type='button';restore.className='er-secondary';restore.textContent='Restaurar esta versión';
+          restore.addEventListener('click',async()=>{
+            const buttons=[...dialog.querySelectorAll('.er-history-versions button')];
+            buttons.forEach(button=>{button.disabled=true;});
+            message.textContent='Restaurando como una nueva versión…';
+            try{
+              const saved=await ErReportStorage.restore(report.id,version.version,data.currentVersion);
+              await refreshEngineeringReports();
+              if(dialog.open&&dialog.dataset.reportId===report.id){
+                await showReportHistory(type,saved);
+                message.textContent=`Versión ${version.version} restaurada como versión ${saved.version}. Las capturas abiertas no se modificaron.`;
+              }
+            }catch(error){message.textContent=error.message||'No se pudo restaurar la versión.';}
+            finally{buttons.forEach(button=>{button.disabled=false;});}
+          });
+          actions.append(download,restore);
+          item.append(info,actions);list.appendChild(item);
+        });
+      }catch(error){message.textContent=error.message||'No se pudo consultar el historial.';}
+    }
+
+    async function downloadIndividualReport(type,report){
+      try{
+        const full=await fullReport(report);
+        if(type==='annex1'){
+          const frame=document.getElementById('annex1Frame');
+          if(frame.contentDocument?.readyState!=='complete')await new Promise(resolve=>frame.addEventListener('load',resolve,{once:true}));
+          const blob=await frame.contentWindow.exportPe1168Workbook(full.values?.samples||[]);
+          downloadBlob(blob,full.name||report.name||'PE-1168_Annex1.xlsx');
+        }
+        if(type==='engineeringReport')downloadBlob(await buildEngineeringWorkbook(await ErReportStorage.engineeringValues(full.values)),full.name||report.name);
+        if(type==='annex2')downloadBlob(await buildAnnex2Workbook(await ErReportStorage.valuesWithImages(full.values)),full.name||report.name);
+        if(type==='trialSetsControl')downloadBlob(await buildTrialSetsWorkbook(await ErReportStorage.valuesWithImages(full.values)),full.name||report.name);
+      }catch(error){alert(error.message||'No se pudo descargar el reporte.');}
+    }
+
+    async function editIndividualReport(type,report){
+      try{
+        await formDraftsReady;
+        if(type==='annex1'){
+          openAnnex1Tab('capture');
+          const frame=document.getElementById('annex1Frame');
+          const load=()=>frame?.contentWindow?.loadGeneratedReport?.(report.id);
+          if(frame?.contentDocument?.readyState==='complete')load();
+          else frame?.addEventListener('load',load,{once:true});
+          return;
+        }
+        const full=await fullReport(report);
+        if(type==='engineeringReport'){
+          const values=await ErReportStorage.engineeringValues(full.values);
+          loadEngineeringValues(values);
+          engineeringEditingReport=full;
+          openErSection('engineeringReport');
+        }
+        if(type==='annex2'){
+          const values=await ErReportStorage.valuesWithImages(full.values);
+          loadAnnex2Values(values);
+          annex2EditingReport=full;
+          openErSection('annex2');
+        }
+        if(type==='trialSetsControl'){
+          const values=await ErReportStorage.valuesWithImages(full.values);
+          loadTrialSetValues(values);
+          trialEditingReport=full;
+          openErSection('trialSets');
+        }
+        await formDrafts.checkpoint(type);
+        if(full.recoveredFromBrowser){
+          const statusId={engineeringReport:'engineeringDraftStatus',annex2:'annex2DraftStatus',trialSetsControl:'trialDraftStatus'}[type];
+          document.getElementById(statusId).textContent='No se pudo abrir la copia del servidor. Se recuperó el avance de este navegador; revisa los datos antes de guardar.';
+        }
+        if(full.recoveredFromBackup){
+          const statusId={engineeringReport:'engineeringDraftStatus',annex2:'annex2DraftStatus',trialSetsControl:'trialDraftStatus'}[type];
+          document.getElementById(statusId).textContent='Reporte recuperado desde su respaldo. Puedes continuar editando y guardar una nueva versión.';
+        }
+      }catch(error){alert(error.message||'No se pudo cargar el reporte.');}
+    }
+
+    async function deleteIndividualReport(type,report){
+      if(!confirm(`Borrar ${report.name||report.reportNumber||reportTypeLabel(type)}?`))return;
+      try{
+        if(report.storage==='neon-r2'||report.summaryOnly)await ErReportStorage.remove(report.id);
+        if(type==='engineeringReport')engineeringReports=engineeringReports.filter(item=>item.id!==report.id);
+        if(type==='annex1')annex1Reports=annex1Reports.filter(item=>item.id!==report.id);
+        if(type==='annex2')annex2Reports=annex2Reports.filter(item=>item.id!==report.id);
+        if(type==='trialSetsControl')trialSetReports=trialSetReports.filter(item=>item.id!==report.id);
+        renderEngineeringReports();
+      }catch(error){alert(error.message||'No se pudo borrar el reporte.');}
+    }
+    function collectAnnex2Values(){
+      const field=id=>document.getElementById(id)?.value?.trim()||'';
+      return {
+        internalModel:field('annex2CurrentInternal'),
+        modelName:field('annex2CurrentExternal'),
+        rollingNumber:field('annex2CurrentRolling'),
+        customerModel:field('annex2CurrentExternal'),
+        models:{
+          current:{
+            label:'New Model',
+            rollingNumber:field('annex2CurrentRolling'),
+            internalModel:field('annex2CurrentInternal'),
+            externalModel:field('annex2CurrentExternal'),
+            line:field('annex2CurrentLine')
+          },
+          similar:{
+            label:'Similar Model',
+            rollingNumber:field('annex2SimilarRolling'),
+            internalModel:field('annex2SimilarInternal'),
+            externalModel:field('annex2SimilarExternal'),
+            line:field('annex2SimilarLine')
+          }
+        },
+        differences:[
+          {section:'Process',text:field('annex2Process')},
+          {section:'Electrical / Software',text:field('annex2Electrical')},
+          {section:'Mechanical',text:field('annex2Mechanical')}
+        ],
+        evidence:structuredClone(annex2Images),
+        signatures:{
+          electrical:field('annex2ElectricalEngineer'),
+          mechanical:field('annex2MechanicalEngineer'),
+          process:field('annex2ProcessEngineer')
+        }
+      };
+    }
+
+    function loadAnnex2Values(values={}){
+      const current=values.models?.current||{};
+      const similar=values.models?.similar||{};
+      document.getElementById('annex2CurrentRolling').value=current.rollingNumber||values.rollingNumber||'';
+      document.getElementById('annex2CurrentInternal').value=current.internalModel||values.internalModel||'';
+      document.getElementById('annex2CurrentExternal').value=current.externalModel||values.modelName||values.customerModel||'';
+      document.getElementById('annex2CurrentLine').value=current.line||'';
+      document.getElementById('annex2SimilarRolling').value=similar.rollingNumber||'';
+      document.getElementById('annex2SimilarInternal').value=similar.internalModel||'';
+      document.getElementById('annex2SimilarExternal').value=similar.externalModel||'';
+      document.getElementById('annex2SimilarLine').value=similar.line||'';
+      document.getElementById('annex2Process').value=values.differences?.find(item=>item.section==='Process')?.text||'';
+      document.getElementById('annex2Electrical').value=values.differences?.find(item=>item.section==='Electrical / Software')?.text||'';
+      document.getElementById('annex2Mechanical').value=values.differences?.find(item=>item.section==='Mechanical')?.text||'';
+      document.getElementById('annex2ElectricalEngineer').value=values.signatures?.electrical||'';
+      document.getElementById('annex2MechanicalEngineer').value=values.signatures?.mechanical||'';
+      document.getElementById('annex2ProcessEngineer').value=values.signatures?.process||'';
+      annex2Images={
+        processImages:values.evidence?.processImages||[],
+        electricalImages:values.evidence?.electricalImages||[],
+        mechanicalImages:values.evidence?.mechanicalImages||[]
+      };
+      ['processImages','electricalImages','mechanicalImages'].forEach(renderAnnex2ImagePreviews);
+    }
+
+    function annex2FileName(values){
+      const rolling=(values.rollingNumber||values.internalModel||'Annex2_Comparison').replace(/[^a-zA-Z0-9._-]/g,'_');
+      return `Annex2_Comparison_Similar_Model_${rolling}_${new Date().toISOString().slice(0,10)}.xlsx`;
+    }
+
+    function styleAnnex2Cell(cell,options={}){
+      cell.font={name:'Arial',size:options.size||9,bold:!!options.bold,italic:options.italic!==false};
+      cell.alignment={horizontal:options.horizontal||'left',vertical:options.vertical||'middle',wrapText:options.wrapText!==false};
+      if(options.fill)cell.fill={type:'pattern',pattern:'solid',fgColor:{argb:options.fill}};
+      if(options.border!==false)cell.border={top:{style:'thin'},left:{style:'thin'},bottom:{style:'thin'},right:{style:'thin'}};
+    }
+
+    function setMergedValue(sheet,range,value,options={}){
+      sheet.mergeCells(range);
+      const cell=sheet.getCell(range.split(':')[0]);
+      cell.value=value;
+      styleAnnex2Cell(cell,options);
+      return cell;
+    }
+
+    async function buildAnnex2Workbook(values){
+      if(!window.ExcelJS)throw new Error('No se cargo la libreria para generar Excel.');
+      const workbook=new ExcelJS.Workbook();
+      workbook.creator='Hub Digital NPI';
+      workbook.created=new Date();
+      const sheet=workbook.addWorksheet('Annex 2',{views:[{showGridLines:false}]});
+      sheet.columns=[
+        {width:4},{width:18},{width:18},{width:18},{width:18},{width:14},{width:14},{width:14},{width:14},{width:14},{width:14},{width:14},{width:14}
+      ];
+      sheet.mergeCells('B2:M2');
+      sheet.getCell('B2').value='Comparison Sheet VS Similar Models';
+      sheet.getCell('B2').font={name:'Arial',size:14,bold:true,italic:true};
+      sheet.getCell('B2').alignment={horizontal:'left'};
+      sheet.getRow(2).height=24;
+      [
+        ['C5:E5','Current Model Name'],
+        ['F5:H5','Other Model Name'],
+        ['I5:K5','Abroad'],
+        ['L5:M5','Production Date']
+      ].forEach(([range,header])=>{
+        const cell=sheet.getCell(range.split(':')[0]);
+        sheet.mergeCells(range);
+        cell.value=header;
+        styleAnnex2Cell(cell,{fill:'FFBFBFBF',bold:true,horizontal:'center'});
+      });
+      const current=values.models.current;
+      const similar=values.models.similar;
+      const modelRows=[
+        ['New Model',current.internalModel,current.externalModel,current.line,''],
+        ['Similar Model',similar.internalModel,similar.externalModel,similar.line,'']
+      ];
+      modelRows.forEach((row,index)=>{
+        const rowNumber=6+index;
+        sheet.getCell(`B${rowNumber}`).value=row[0];
+        styleAnnex2Cell(sheet.getCell(`B${rowNumber}`),{bold:true});
+        [['C',row[1],3],['F',row[2],3],['I',row[3],3],['L',row[4],2]].forEach(([col,value,span])=>{
+          const start=sheet.getCell(`${col}${rowNumber}`);
+          const startColumn=start.col;
+          sheet.mergeCells(rowNumber,startColumn,rowNumber,startColumn+span-1);
+          start.value=value;
+          styleAnnex2Cell(start,{horizontal:'center'});
+        });
+      });
+      setMergedValue(sheet,'B10:M10','Differences:',{bold:true,border:false});
+      setMergedValue(sheet,'B12:M18',`Process:  ${values.differences.find(item=>item.section==='Process')?.text||''}`,{bold:true,vertical:'top',border:false});
+      setMergedValue(sheet,'B28:M36',`Electrical / Software:  ${values.differences.find(item=>item.section==='Electrical / Software')?.text||''}`,{bold:true,vertical:'top',border:false});
+      setMergedValue(sheet,'B47:M53',`Mechanical:  ${values.differences.find(item=>item.section==='Mechanical')?.text||''}`,{bold:true,vertical:'top',border:false});
+      [['B61:D61','NPI Electrical Engineer',values.signatures.electrical],['F61:H61','NPI Mechanical Engineer',values.signatures.mechanical],['J61:L61','NPI Process Engineer',values.signatures.process]].forEach(([range,label,name])=>{
+        const cell=setMergedValue(sheet,range,name||'',{fill:'FFD9D9D9',horizontal:'center'});
+        const labelCell=sheet.getCell(range.split(':')[0].replace('61','62'));
+        labelCell.value=label;
+        labelCell.font={name:'Arial',size:8,bold:true,italic:true};
+      });
+      for(let row=1;row<=64;row+=1)sheet.getRow(row).height=14;
+      sheet.pageSetup={orientation:'landscape',fitToPage:true,fitToWidth:1,fitToHeight:1,margins:{left:.25,right:.25,top:.3,bottom:.3,header:.1,footer:.1}};
+      const buffer=await workbook.xlsx.writeBuffer();
+      return new Blob([buffer],{type:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'});
+    }
+
+    async function exportAnnex2(){
+      await formDraftsReady;
+      const values=collectAnnex2Values();
+      const blob=await buildAnnex2Workbook(values);
+
+      downloadBlob(blob,annex2FileName(values));
+    }
+
+    function addPackageSheet(workbook,name,rows){
+      const sheet=workbook.addWorksheet(name);
+      sheet.views=[{showGridLines:false}];
+      rows.forEach((row,rowIndex)=>{
+        row.forEach((value,columnIndex)=>{
+          const cell=sheet.getCell(rowIndex+1,columnIndex+1);
+          cell.value=value;
+          cell.alignment={vertical:'top',wrapText:true};
+          cell.font={name:'Arial',size:rowIndex===0?12:10,bold:rowIndex===0};
+          if(rowIndex===0){
+            cell.fill={type:'pattern',pattern:'solid',fgColor:{argb:'FFBFBFBF'}};
+          }
+          cell.border={top:{style:'thin'},left:{style:'thin'},bottom:{style:'thin'},right:{style:'thin'}};
+        });
+      });
+      sheet.columns=(rows[0]||[]).map((_,index)=>({width:index===0?18:28}));
+      return sheet;
+    }
+
+    function annex1PackageValues(){
+      try{return document.getElementById('annex1Frame')?.contentWindow?.getAnnex1PackageValues?.()||{samples:[]}}
+      catch{return {samples:[]}}
+    }
+
+    function normalizeRolling(value){
+      return normalizeLookup(value).replace(/[^a-z0-9]/g,'');
+    }
+
+    function reportRolling(report){
+      return report?.rollingNumber||report?.order||report?.values?.rollingNumber||report?.values?.models?.current?.rollingNumber||report?.values?.samples?.[0]?.rollingNumber||'';
+    }
+
+    function reportMatchesRolling(report,rolling){
+      const target=normalizeRolling(rolling);
+      if(!target)return false;
+      const candidates=[
+        reportRolling(report),
+        report?.internalModel,
+        report?.modelName,
+        report?.values?.internalModel,
+        report?.values?.modelName,
+        report?.values?.models?.current?.internalModel,
+        report?.values?.samples?.[0]?.modelName
+      ];
+      return candidates.some(value=>normalizeRolling(value)===target);
+    }
+
+    function latestReportByRolling(reports,rolling){
+      return [...reports].filter(report=>reportMatchesRolling(report,rolling)).sort((a,b)=>new Date(b.date)-new Date(a.date))[0]||null;
+    }
+
+    async function resolveErPackage(rolling){
+      if(!rolling)throw new Error('Selecciona o captura un rolling para armar el ER Report.');
+      const candidates={
+        engineering:latestReportByRolling(engineeringReports,rolling),
+        annex1:latestReportByRolling(annex1Reports,rolling),
+        annex2:latestReportByRolling(annex2Reports,rolling),
+        trial:latestReportByRolling(trialSetReports,rolling)
+      };
+      const entries=await Promise.all(Object.entries(candidates).map(async ([key,report])=>[key,report?await fullReport(report):null]));
+      return Object.fromEntries(entries);
+    }
+
+    function packageModelInfo(packageReports,rolling){
+      const plan=engineeringPlanRows.find(record=>normalizeRolling(planRolling(record))===normalizeRolling(rolling));
+      const engineering=packageReports.engineering?.values||{};
+      const annex2=packageReports.annex2?.values||{};
+      const annex1=packageReports.annex1?.values?.samples?.[0]||{};
+      const trial=packageReports.trial?.values||{};
+      return {
+        rolling,
+        internalModel:planInternalModel(plan)||engineering.internalModel||annex2.models?.current?.internalModel||annex1.modelName||trial.internalModel||'',
+        externalModel:planCustomerModel(plan)||engineering.modelName||annex2.models?.current?.externalModel||annex1.customerModel||'',
+        line:planLine(plan)||engineering.line||annex2.models?.current?.line||annex1.trialRunLine||trial.line||''
+      };
+    }
+
+    function renderErPackageStatus(packageReports,rolling){
+      const container=document.getElementById('erPackageItems');
+      const status=document.getElementById('erPackageStatus');
+      if(!container||!status)return;
+      const info=packageModelInfo(packageReports,rolling);
+      document.getElementById('erPackageInternalModel').value=info.internalModel;
+      document.getElementById('erPackageExternalModel').value=info.externalModel;
+      document.getElementById('erPackageLine').value=info.line;
+      const items=[
+        ['Engineering Report',packageReports.engineering],
+        ['Annex 1 ENG Sample Check List',packageReports.annex1],
+        ['Annex 2 Comparison Similar Model',packageReports.annex2],
+        ['Trial Sets Control',packageReports.trial]
+      ];
+      const ready=items.filter(([,report])=>report).length;
+      status.textContent=`${ready}/4 reportes encontrados para ${rolling}. ${ready<4?'Puedes descargar, pero faltan hojas por completar.':'Paquete completo listo.'}`;
+      container.innerHTML=items.map(([label,report])=>`
+        <article class="er-report-item">
+          <div>
+            <strong>${escapeHtml(label)}</strong>
+            <span>${report?`${escapeHtml(report.name||report.reportNumber||'Guardado')} · ${escapeHtml(new Date(report.date).toLocaleString())}`:'Falta capturar o guardar este formulario'}</span>
+          </div>
+          <span class="${report?'er-primary':'er-secondary'}" style="cursor:default">${report?'Listo':'Falta'}</span>
+        </article>
+      `).join('');
+    }
+
+    async function refreshErPackage(){
+      const rolling=document.getElementById('erPackageRolling')?.value?.trim()||'';
+      const packageReports=await resolveErPackage(rolling);
+      renderErPackageStatus(packageReports,rolling);
+      return packageReports;
+    }
+
+    async function buildErPackageWorkbook(packageReports=null,rolling=''){
+      if(!window.ExcelJS)throw new Error('No se cargo la libreria para generar Excel.');
+      const workbook=new ExcelJS.Workbook();
+      workbook.creator='Hub Digital NPI';
+      workbook.created=new Date();
+      const engineering=packageReports?.engineering?.values||await collectEngineeringValues();
+      addPackageSheet(workbook,'Engineering Report',[
+        ['Field','Value'],
+        ['Internal Model',engineering.internalModel||''],
+        ['Model Name',engineering.modelName||''],
+        ['Rolling #',engineering.rollingNumber||rolling||''],
+        ['Line',engineering.line||''],
+        ['Hour',engineering.reportHour||''],
+        ['Engineer',engineering.engineer||''],
+        ['Problems',(engineering.problems||[]).map(problem=>`${problem.item||''} ${problem.problem||''} | Cause: ${problem.cause||''} | Action: ${problem.actions||''}`).join('\n')]
+      ]);
+      const annex1=packageReports?.annex1?.values||annex1PackageValues();
+      addPackageSheet(workbook,'Annex 1',[
+        ['Sample','Rolling','Internal Model','Customer Model','Line','Result'],
+        ...((annex1.samples||[]).map((sample,index)=>[
+          index+1,
+          sample.rollingNumber||sample.order||rolling||'',
+          sample.modelName||sample.internalModel||'',
+          sample.customerModel||'',
+          sample.trialRunLine||sample.line||'',
+          sample.result||sample.status||''
+        ]))
+      ]);
+      const annex2=packageReports?.annex2?.values||collectAnnex2Values();
+      addPackageSheet(workbook,'Annex 2',[
+        ['Section','Current','Similar','Notes'],
+        ['Rolling',annex2.models?.current?.rollingNumber||rolling||'',annex2.models?.similar?.rollingNumber||'',''],
+        ['Internal Model',annex2.models?.current?.internalModel||'',annex2.models?.similar?.internalModel||'',''],
+        ['External Model',annex2.models?.current?.externalModel||'',annex2.models?.similar?.externalModel||'',''],
+        ['Line',annex2.models?.current?.line||'',annex2.models?.similar?.line||'',''],
+        ...((annex2.differences||[]).map(item=>[item.section,'','',item.text]))
+      ]);
+      const trial=packageReports?.trial?.values||collectTrialSetValues();
+      addPackageSheet(workbook,'Trial Sets Control',[
+        ['Serial #','Defect','Defect Cause','Action','TV Status'],
+        ...((trial.rows||[]).map(row=>[row.serial,row.defect,row.cause,row.action,row.status])),
+        [],
+        ['TOTAL INPUT',trial.totalInput??'','TOTAL OUTPUT',trial.totalOutput??'','HOUR',trial.reportHour||''],
+        ['DEFECTIVE SETS QTY',trial.defectiveQty??'','REPAIRED IN PROCESS',trial.repairedQty??'','TOTAL DROP',trial.totalDrop??'']
+      ]);
+      const buffer=await workbook.xlsx.writeBuffer();
+      return new Blob([buffer],{type:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'});
+    }
+
+    async function downloadErPackage(){
+      const rolling=document.getElementById('erPackageRolling')?.value?.trim()||'';
+      const packageReports=rolling?await refreshErPackage():null;
+      const fallbackValues=await collectEngineeringValues();
+      const packageRolling=(rolling||fallbackValues.rollingNumber||document.getElementById('annex2CurrentRolling')?.value||document.getElementById('trialRollingNumber')?.value||'ER_Package').replace(/[^a-zA-Z0-9._-]/g,'_');
+      downloadBlob(await buildErPackageWorkbook(packageReports,rolling),`ER_4_Hojas_${packageRolling}_${new Date().toISOString().slice(0,10)}.xlsx`);
+    }
+    function trialSetRowTemplate(row={}){
+      const card=document.createElement('details');
+      card.className='trial-set-card';
+      card.open=!document.querySelector('#trialSetRows .trial-set-card');
+      card.innerHTML=`
+        <summary>
+          <span class="trial-set-title">
+            <strong data-trial-summary-title>Set sin serial</strong>
+            <span data-trial-summary-detail>Captura defecto, causa, accion y estatus</span>
+          </span>
+        </summary>
+        <div class="trial-set-body">
+          <div class="er-grid">
+            <label class="er-field">Serial #
+              <input data-trial-field="serial" value="${escapeHtml(row.serial||'')}">
+            </label>
+            <label class="er-field">TV Status
+              <select data-trial-field="status">
+                <option value=""></option>${['Open','In process','Repaired','Drop','OK'].map(status=>`<option value="${status}" ${row.status===status?'selected':''}>${status}</option>`).join('')}
+              </select>
+            </label>
+          </div>
+          <label class="er-field">Defect
+            <textarea data-trial-field="defect">${escapeHtml(row.defect||'')}</textarea>
+          </label>
+          <label class="er-field">Defect Cause
+            <textarea data-trial-field="cause">${escapeHtml(row.cause||'')}</textarea>
+          </label>
+          <label class="er-field">Action
+            <textarea data-trial-field="action">${escapeHtml(row.action||'')}</textarea>
+          </label>
+          <div class="er-evidence-panel">
+            <div class="er-evidence-actions">
+              <input data-trial-image-input type="file" accept="image/*" capture="environment" multiple>
+              <button class="er-secondary" type="button" data-trial-image-clear>Quitar imagenes</button>
+            </div>
+            <div class="er-image-grid" data-trial-image-preview></div>
+          </div>
+          <div class="er-actions">
+            <button class="er-danger" type="button" data-remove-trial-row>Quitar este set</button>
+          </div>
+        </div>
+      `;
+      card.__trialImages=[...(row.images||row.evidence||[])];
+      const refreshSummary=()=>{
+        const get=name=>card.querySelector(`[data-trial-field="${name}"]`)?.value?.trim()||'';
+        const serial=get('serial')||'Set sin serial';
+        const defect=get('defect')||'Sin defecto capturado';
+        const status=get('status')||'Open';
+        card.querySelector('[data-trial-summary-title]').textContent=serial;
+        card.querySelector('[data-trial-summary-detail]').textContent=`${status} Â· ${defect}`;
+      };
+      card.querySelectorAll('[data-trial-field]').forEach(input=>{
+        input.addEventListener('input',refreshSummary);
+        input.addEventListener('change',refreshSummary);
+      });
+      card.querySelector('[data-remove-trial-row]').addEventListener('click',()=>{
+        card.remove();
+        if(!document.querySelector('#trialSetRows .trial-set-card'))addTrialSetRow();
+      });
+      bindTrialImageCard(card);
+      renderTrialImagePreviews(card);
+      refreshSummary();
+      return card;
+    }
+
+    function renderTrialImagePreviews(card){
+      const list=card.querySelector('[data-trial-image-preview]');
+      if(!list)return;
+      const images=card.__trialImages||[];
+      list.innerHTML=imagePreviewMarkup(images,(_,index)=>String(index));
+      list.querySelectorAll('[data-remove-image]').forEach(button=>{
+        button.addEventListener('click',()=>{
+          card.__trialImages.splice(Number(button.dataset.removeImage),1);
+          renderTrialImagePreviews(card);
+        });
+      });
+    }
+
+    function bindTrialImageCard(card){
+      const input=card.querySelector('[data-trial-image-input]');
+      input?.addEventListener('change',async ()=>{
+        try{
+          const images=(await Promise.all([...input.files].map(file=>prepareEngineeringImage(file)))).filter(Boolean);
+          if(images.length){
+            card.__trialImages=[...(card.__trialImages||[]),...images].slice(0,6);
+            renderTrialImagePreviews(card);
+          }
+          input.value='';
+        }catch(error){
+          input.value='';
+          alert(error.message||'No se pudo cargar la imagen.');
+        }
+      });
+      card.querySelector('[data-trial-image-clear]')?.addEventListener('click',()=>{
+        card.__trialImages=[];
+        renderTrialImagePreviews(card);
+        if(input)input.value='';
+      });
+    }
+
+    function addTrialSetRow(row={}){
+      document.getElementById('trialSetRows')?.appendChild(trialSetRowTemplate(row));
+    }
+
+    function collectTrialSetValues(){
+      const field=id=>document.getElementById(id)?.value?.trim()||'';
+      const rows=[...document.querySelectorAll('#trialSetRows .trial-set-card')].map(card=>{
+        const get=name=>card.querySelector(`[data-trial-field="${name}"]`)?.value?.trim()||'';
+        return {serial:get('serial'),defect:get('defect'),cause:get('cause'),action:get('action'),status:get('status'),images:card.__trialImages||[]};
+      }).filter(row=>Object.values(row).some(value=>Array.isArray(value)?value.length:Boolean(value)));
+      return {
+        internalModel:field('trialInternalModel'),
+        rollingNumber:field('trialRollingNumber'),
+        line:field('trialLine'),
+        reportHour:normalizeReportHour(field('trialReportHour')),
+        estimateDate:field('trialEstimateDate'),
+        totalInput:(field('trialTotalInput')===''?'':Number(field('trialTotalInput'))),
+        totalOutput:(field('trialTotalOutput')===''?'':Number(field('trialTotalOutput'))),
+        defectiveQty:(field('trialDefectiveQty')===''?'':Number(field('trialDefectiveQty'))),
+        repairedQty:(field('trialRepairedQty')===''?'':Number(field('trialRepairedQty'))),
+        totalDrop:(field('trialTotalDrop')===''?'':Number(field('trialTotalDrop'))),
+        rows
+      };
+    }
+
+    function loadTrialSetValues(values={}){
+      document.getElementById('trialInternalModel').value=values.internalModel||'';
+      document.getElementById('trialRollingNumber').value=values.rollingNumber||'';
+      document.getElementById('trialLine').value=values.line||'';
+      document.getElementById('trialReportHour').value=normalizeReportHour(values.reportHour);
+      document.getElementById('trialEstimateDate').value=values.estimateDate||'';
+      document.getElementById('trialTotalInput').value=values.totalInput??'';
+      document.getElementById('trialTotalOutput').value=values.totalOutput??'';
+      document.getElementById('trialDefectiveQty').value=values.defectiveQty??'';
+      document.getElementById('trialRepairedQty').value=values.repairedQty??'';
+      document.getElementById('trialTotalDrop').value=values.totalDrop??'';
+      document.getElementById('trialSetRows').innerHTML='';
+      (values.rows?.length?values.rows:[{}]).forEach(row=>addTrialSetRow(row));
+    }
+
+    function trialSetsFileName(values){
+      const rolling=(values.rollingNumber||values.internalModel||'Trial_Sets_Control').replace(/[^a-zA-Z0-9._-]/g,'_');
+      return `New_Model_Trial_Run_Sets_Control_${rolling}_${reportHourFileToken(values.reportHour)}_${new Date().toISOString().slice(0,10)}.xlsx`;
+    }
+
+    function setTrialBorder(cell,style='thin'){
+      cell.border={top:{style},left:{style},bottom:{style},right:{style}};
+    }
+
+    function styleTrialLabel(cell){
+      cell.font={name:'Arial',size:10,italic:true,bold:true};
+      cell.alignment={horizontal:'right',vertical:'middle'};
+    }
+
+    function styleTrialValue(cell){
+      cell.fill={type:'pattern',pattern:'solid',fgColor:{argb:'FFC0C0C0'}};
+      cell.font={name:'Arial',size:9,italic:true};
+      cell.alignment={horizontal:'center',vertical:'middle'};
+      setTrialBorder(cell);
+    }
+
+    function formatTrialDate(value){
+      if(!value)return '';
+      const date=new Date(`${value}T00:00:00`);
+      if(Number.isNaN(date.getTime()))return value;
+      const months=['Ene','Feb','Mar','Abr','May','Jun','Jul','Ago','Sep','Oct','Nov','Dic'];
+      return `${date.getDate()}-${months[date.getMonth()]}-${String(date.getFullYear()).slice(-2)}`;
+    }
+
+    async function buildTrialSetsWorkbook(values){
+      if(!window.ExcelJS)throw new Error('No se cargo la libreria para generar Excel.');
+      const workbook=new ExcelJS.Workbook();
+      workbook.creator='Hub Digital NPI';
+      workbook.created=new Date();
+      const sheet=workbook.addWorksheet(reportHourSheetName(values.reportHour)||'Trial Sets Control',{views:[{showGridLines:false}]});
+      sheet.columns=[
+        {key:'serial',width:18},
+        {key:'defect',width:30},
+        {key:'cause',width:34},
+        {key:'action',width:32},
+        {key:'status',width:16},
+        {key:'space',width:7},
+        {key:'label',width:22},
+        {key:'value',width:12}
+      ];
+      sheet.mergeCells('A2:E2');
+      const title=sheet.getCell('A2');
+      title.value='New Model Trial Run Sets Control';
+      title.font={name:'Arial',size:14,bold:true,italic:true};
+      title.alignment={horizontal:'center',vertical:'middle'};
+      sheet.getRow(2).height=24;
+      const headers=['Serial #','Defect','Defect Cause','Action','TV Status'];
+      headers.forEach((header,index)=>{
+        const cell=sheet.getCell(4,index+1);
+        cell.value=header;
+        cell.fill={type:'pattern',pattern:'solid',fgColor:{argb:'FFBFBFBF'}};
+        cell.font={name:'Arial',size:10,italic:true};
+        cell.alignment={horizontal:'center',vertical:'middle'};
+        setTrialBorder(cell);
+      });
+      const detailRows=Math.max(8,values.rows.length||1);
+      for(let index=0;index<detailRows;index+=1){
+        const rowNumber=5+index;
+        const data=values.rows[index]||{};
+        sheet.getRow(rowNumber).height=28;
+        [data.serial,data.defect,data.cause,data.action,data.status].forEach((value,columnIndex)=>{
+          const cell=sheet.getCell(rowNumber,columnIndex+1);
+          cell.value=value||'';
+          cell.font={name:'Arial',size:10};
+          cell.alignment={horizontal:columnIndex===0||columnIndex===4?'center':'left',vertical:'top',wrapText:true};
+          setTrialBorder(cell);
+        });
+      }
+      const summaryRow=detailRows+8;
+      sheet.getCell(`A${summaryRow}`).value='TOTAL INPUT';
+      sheet.getCell(`B${summaryRow}`).value=values.totalInput;
+      sheet.getCell(`A${summaryRow+1}`).value='TOTAL OUTPUT';
+      sheet.getCell(`B${summaryRow+1}`).value=values.totalOutput;
+      sheet.getCell(`C${summaryRow}`).value='DEFECTIVE SETS QTY';
+      sheet.getCell(`D${summaryRow}`).value=values.defectiveQty;
+      sheet.getCell(`C${summaryRow+1}`).value='REPAIRED IN PROCESS';
+      sheet.getCell(`D${summaryRow+1}`).value=values.repairedQty;
+      sheet.getCell(`G${summaryRow}`).value='TOTAL DROP';
+      sheet.getCell(`H${summaryRow}`).value=values.totalDrop;
+      sheet.getCell(`G${summaryRow+1}`).value='ESTIMATE';
+      sheet.getCell(`H${summaryRow+1}`).value=formatTrialDate(values.estimateDate);
+      [`A${summaryRow}`,`A${summaryRow+1}`,`C${summaryRow}`,`C${summaryRow+1}`,`G${summaryRow}`,`G${summaryRow+1}`].forEach(address=>styleTrialLabel(sheet.getCell(address)));
+      [`B${summaryRow}`,`B${summaryRow+1}`,`D${summaryRow}`,`D${summaryRow+1}`,`H${summaryRow}`,`H${summaryRow+1}`].forEach(address=>styleTrialValue(sheet.getCell(address)));
+      sheet.pageSetup={orientation:'landscape',fitToPage:true,fitToWidth:1,fitToHeight:1,margins:{left:.25,right:.25,top:.35,bottom:.35,header:.1,footer:.1}};
+      const buffer=await workbook.xlsx.writeBuffer();
+      return new Blob([buffer],{type:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'});
+    }
+
+    function applyTrialPlanRecord(record){
+      if(!record)return false;
+      document.getElementById('trialRollingNumber').value=planRolling(record);
+      document.getElementById('trialInternalModel').value=planInternalModel(record);
+      document.getElementById('trialLine').value=planLine(record);
+      return true;
+    }
+
+    function applyAnnex2PlanRecord(prefix,record){
+      if(!record)return false;
+      document.getElementById(`annex2${prefix}Rolling`).value=planRolling(record);
+      document.getElementById(`annex2${prefix}Internal`).value=planInternalModel(record);
+      document.getElementById(`annex2${prefix}External`).value=planCustomerModel(record);
+      document.getElementById(`annex2${prefix}Line`).value=planLine(record);
+      return true;
+    }
+
+    async function exportTrialSets(){
+      await formDraftsReady;
+      const values=collectTrialSetValues();
+      const blob=await buildTrialSetsWorkbook(values);
+
+      downloadBlob(blob,trialSetsFileName(values));
+    }
+
+    document.querySelectorAll('[data-engineering-tab]').forEach(button=>{
+      button.addEventListener('click',()=>openEngineeringTab(button.dataset.engineeringTab));
+    });
+    document.getElementById('refreshAllErReports')?.addEventListener('click',refreshEngineeringReports);
+    document.getElementById('refreshErPackage')?.addEventListener('click',async ()=>{
+      try{await refreshErPackage()}
+      catch(error){alert(error.message||'No se pudo buscar el paquete ER.')}
+    });
+    document.getElementById('erPackageRolling')?.addEventListener('input',()=>{
+      const record=engineeringPlanRows.find(item=>normalizeRolling(planRolling(item))===normalizeRolling(document.getElementById('erPackageRolling').value));
+      if(!record)return;
+      document.getElementById('erPackageInternalModel').value=planInternalModel(record);
+      document.getElementById('erPackageExternalModel').value=planCustomerModel(record);
+      document.getElementById('erPackageLine').value=planLine(record);
+    });
+    document.getElementById('downloadErPackage')?.addEventListener('click',async event=>{
+      const button=event.currentTarget;
+      if(button.disabled)return;
+      button.disabled=true;
+      try{await downloadErPackage()}
+      catch(error){alert(error.message||'No se pudo generar el Excel de 4 hojas.')}
+      finally{button.disabled=false;}
+    });
+    document.getElementById('addEngineeringProblem')?.addEventListener('click',()=>addEngineeringProblem());
+    document.getElementById('refreshEngineeringPlan')?.addEventListener('click',loadEngineeringPlanRows);
+    document.getElementById('erRollingNumber')?.addEventListener('input',()=>{
+      if(engineeringPlanRows.length)applyEngineeringPlanRecord(findEngineeringPlanRecord());
+    });
+    document.getElementById('erRollingNumber')?.addEventListener('change',()=>{
+      if(engineeringPlanRows.length&&!applyEngineeringPlanRecord(findEngineeringPlanRecord()))setEngineeringPlanStatus('Rolling no encontrado en Production Plan.',true);
+    });
+    document.getElementById('erInternalModel')?.addEventListener('change',()=>{
+      if(engineeringPlanRows.length)applyEngineeringPlanRecord(findPlanRecordByValues('',document.getElementById('erInternalModel').value));
+    });
+    ['Current','Similar'].forEach(prefix=>{
+      document.getElementById(`annex2${prefix}Rolling`)?.addEventListener('input',()=>{
+        if(engineeringPlanRows.length)applyAnnex2PlanRecord(prefix,findAnnex2PlanRecord(prefix));
+      });
+      document.getElementById(`annex2${prefix}Rolling`)?.addEventListener('change',()=>{
+        if(engineeringPlanRows.length)applyAnnex2PlanRecord(prefix,findAnnex2PlanRecord(prefix));
+      });
+      document.getElementById(`annex2${prefix}Internal`)?.addEventListener('change',()=>{
+        if(engineeringPlanRows.length)applyAnnex2PlanRecord(prefix,findPlanRecordByValues('',document.getElementById(`annex2${prefix}Internal`).value));
+      });
+    });
+    document.getElementById('clearAnnex2Form')?.addEventListener('click',()=>{
+      if(!confirm('Deseas limpiar Annex 2?'))return;
+      annex2EditingReport=null;
+      document.getElementById('annex2Form')?.reset();
+      annex2Images={processImages:[],electricalImages:[],mechanicalImages:[]};
+      Object.keys(annex2Images).forEach(renderAnnex2ImagePreviews);
+      formDrafts?.checkpoint('annex2');
+    });
+    document.getElementById('annex2Form')?.addEventListener('submit',async event=>{
+      event.preventDefault();
+      const button=event.currentTarget.querySelector('button[type="submit"]');
+      if(button.disabled)return;
+      button.disabled=true;
+      try{await exportAnnex2()}
+      catch(error){alert(error.message||'No se pudo generar Annex 2.')}
+      finally{button.disabled=false;}
+    });
+    document.getElementById('trialRollingNumber')?.addEventListener('input',()=>{
+      if(engineeringPlanRows.length)applyTrialPlanRecord(findTrialPlanRecord());
+    });
+    document.getElementById('trialRollingNumber')?.addEventListener('change',()=>{
+      if(engineeringPlanRows.length)applyTrialPlanRecord(findTrialPlanRecord());
+    });
+    document.getElementById('trialInternalModel')?.addEventListener('change',()=>{
+      if(engineeringPlanRows.length)applyTrialPlanRecord(findPlanRecordByValues('',document.getElementById('trialInternalModel').value));
+    });
+    document.getElementById('addTrialSetRow')?.addEventListener('click',()=>addTrialSetRow());
+    document.getElementById('clearTrialSetsForm')?.addEventListener('click',()=>{
+      if(!confirm('Deseas limpiar Trial Sets Control?'))return;
+      trialEditingReport=null;
+      document.getElementById('trialSetsForm')?.reset();
+
+      document.getElementById('trialSetRows').innerHTML='';
+      addTrialSetRow();
+      formDrafts?.checkpoint('trialSetsControl');
+    });
+    document.getElementById('trialSetsForm')?.addEventListener('submit',async event=>{
+      event.preventDefault();
+      const button=event.currentTarget.querySelector('button[type="submit"]');
+      if(button.disabled)return;
+      button.disabled=true;
+      try{await exportTrialSets()}
+      catch(error){alert(error.message||'No se pudo generar Trial Sets Control.')}
+      finally{button.disabled=false;}
+    });
+    document.getElementById('clearEngineeringForm')?.addEventListener('click',()=>{
+      if(!confirm('Deseas limpiar el Engineering Report?'))return;
+      engineeringEditingReport=null;
+      document.getElementById('engineeringForm')?.reset();
+      document.getElementById('engineeringProblemRows').innerHTML='';
+      addEngineeringProblem();
+      formDrafts?.checkpoint('engineeringReport');
+    });
+    document.getElementById('engineeringForm')?.addEventListener('submit',async event=>{
+      event.preventDefault();
+      const button=event.currentTarget.querySelector('button[type="submit"]');
+      if(button.disabled)return;
+      button.disabled=true;
+      try{await exportEngineeringReport()}
+      catch(error){alert(error.message||'No se pudo generar el Engineering Report.')}
+      finally{button.disabled=false;}
+    });
+    document.getElementById('engineeringReportRollingSearch').addEventListener('input',renderEngineeringReports);
+    document.getElementById('clearEngineeringReportSearch').addEventListener('click',()=>{
+      const search=document.getElementById('engineeringReportRollingSearch');
+      search.value='';
+      renderEngineeringReports();
+      search.focus();
+    });
+    bindAnnex2ImageInputs();
+    addEngineeringProblem();
+
+    addTrialSetRow();
+    renderEngineeringReports();
+    formDraftsReady=import('./form-drafts.js').then(async ({initFormDrafts})=>{
+      const configs=[
+        {type:'engineeringReport',form:'engineeringForm',status:'engineeringDraftStatus',button:'saveEngineeringDraft',collect:collectEngineeringValues,restore:loadEngineeringValues,fileName:engineeringFileName,getEditing:()=>engineeringEditingReport,setEditing:value=>{engineeringEditingReport=value;},saved:saved=>{engineeringReports=[saved,...engineeringReports.filter(report=>report.id!==saved.id)];}},
+        {type:'annex2',form:'annex2Form',status:'annex2DraftStatus',button:'saveAnnex2Draft',collect:collectAnnex2Values,restore:loadAnnex2Values,fileName:annex2FileName,getEditing:()=>annex2EditingReport,setEditing:value=>{annex2EditingReport=value;},saved:saved=>{annex2Reports=[saved,...annex2Reports.filter(report=>report.id!==saved.id)];}},
+        {type:'trialSetsControl',form:'trialSetsForm',status:'trialDraftStatus',button:'saveTrialDraft',collect:collectTrialSetValues,restore:loadTrialSetValues,fileName:trialSetsFileName,getEditing:()=>trialEditingReport,setEditing:value=>{trialEditingReport=value;},saved:saved=>{trialSetReports=[saved,...trialSetReports.filter(report=>report.id!==saved.id)];}}
+      ].map(config=>{
+        const readEditing=config.getEditing;
+        return {...config,form:document.getElementById(config.form),status:document.getElementById(config.status),getEditing:()=>{
+          const editing=readEditing();
+          return editing?{id:editing.id,version:editing.version}:null;
+        }};
+      });
+      formDrafts=await initFormDrafts(configs);
+      configs.forEach(config=>{
+        const button=document.getElementById(config.button);
+        button.disabled=false;
+        button.addEventListener('click',async ()=>{
+          try{await formDrafts.save(config.type);renderEngineeringReports();}
+          catch(error){config.status.textContent=error.message;}
+        });
+        const saved=config.saved;
+        config.saved=report=>{saved(report);renderEngineeringReports();};
+      });
+    }).catch(error=>{
+      ['engineeringDraftStatus','annex2DraftStatus','trialDraftStatus'].forEach(id=>{document.getElementById(id).textContent='No se pudo activar el autoguardado: '+error.message;});
+      throw error;
+    });
+    import('./production-plan.js').then(({watchErProductionPlan})=>watchErProductionPlan(loadEngineeringPlanRows));
+    formDraftsReady.then(()=>loadEngineeringPlanRows()).catch(()=>{});
+  </script>
+</body>
+</html>

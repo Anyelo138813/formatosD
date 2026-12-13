@@ -1,0 +1,19 @@
+{
+  "name": "misjusdment",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev:local": "node scripts/dev-server.mjs",
+    "db:migrate": "node scripts/apply-migrations.mjs",
+    "import:misjudgments:dry": "node scripts/import-misjudgments.mjs --dry-run",
+    "import:misjudgments": "node scripts/import-misjudgments.mjs",
+    "check:misjudgments": "node scripts/import-misjudgments.mjs --dry-run --no-report"
+  },
+  "dependencies": {
+    "@aws-sdk/client-s3": "^3.623.0",
+    "@aws-sdk/s3-request-presigner": "^3.623.0",
+    "pg": "^8.12.0",
+    "xlsx": "^0.18.5"
+  }
+}

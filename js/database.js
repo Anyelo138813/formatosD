@@ -1,6 +1,7 @@
+import {readAllPages,validatedRead,MATERIAL_SUMMARY_SELECT,materialSummaryValues} from './validated-cache.js';
 const PREFERENCES_KEY='mfg_preferences_v2';
 const DEFAULTS={plant:'',area:'',prefix:'MFG',apiUrl:'',serviceMode:'local'};
-const bundled={productionPlan:'data/production-plan.xlsx',employees:'data/employees.xlsx',templates:{material:'templates/New_Model_Material_Delivery_Record_Corporate.xlsx',change:'templates/Model Change Format_Rev.06 Loss Time Record.xlsx'}};
+const bundled={productionPlan:new URL('../formatos/data/production-plan.xlsx',import.meta.url).href,employees:'data/employees.xlsx',templates:{material:'templates/New_Model_Material_Delivery_Record_Corporate.xlsx',change:'templates/Model Change Format_Rev.06 Loss Time Record.xlsx'}};
 const excelType='application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';
 const DB_NAME='npi_digital_forms_v1',DB_VERSION=1;
 const TEMPLATE_CACHE_VERSION={material:'rev9-part-number-qm-return-comments',change:'rev6'};
@@ -20,20 +21,29 @@ async function fileFromUrl(url,name){const response=await fetch(url);if(!respons
 function metadataFor(file,version=1,extra={}){return{fileId:extra.fileId||crypto.randomUUID(),fileName:file.name,fileType:file.type||excelType,uploadedAt:extra.uploadedAt||new Date().toISOString(),uploadedBy:extra.uploadedBy||'Usuario local',version,isActive:true,pendingSync:Boolean(extra.pendingSync)}}
 function decodeBase64File(payload){if(!payload?.base64)return null;const bytes=Uint8Array.from(atob(payload.base64),character=>character.charCodeAt(0));return new File([bytes],payload.name||'file.xlsx',{type:payload.type||payload.mimeType||excelType})}
 function normalizeActive(data){const active=data?.active??(data?.file?data:null);if(!active)return null;const file=decodeBase64File(active.file||active);if(!file)throw new Error('Apps Script no devolvió el contenido del archivo activo.');return{file,metadata:{fileId:active.metadata?.fileId||active.fileId||'',fileName:active.metadata?.fileName||file.name,fileType:active.metadata?.fileType||file.type,uploadedAt:active.metadata?.uploadedAt||active.updatedAt||'',uploadedBy:active.metadata?.uploadedBy||'',version:Number(active.metadata?.version||active.version||1),isActive:true,pendingSync:false}}}
-function compactSignatureMetadata(metadata){const copy={...metadata,values:{...(metadata?.values||{})}};for(const[key,value]of Object.entries(copy.values)){try{const parsed=JSON.parse(value);if(parsed?.kind==='signature'){delete parsed.dataUrl;copy.values[key]=JSON.stringify(parsed)}}catch{}}return copy}
+function encodeBase64File(file){return new Promise((resolve,reject)=>{const reader=new FileReader();reader.onerror=()=>reject(new Error('No fue posible preparar el archivo.'));reader.onload=()=>resolve(String(reader.result||'').split(',')[1]||'');reader.readAsDataURL(file)})}
+function compactSignatureMetadata(metadata){const copy={...metadata,values:{...(metadata?.values||{})}};for(const[key,value]of Object.entries(copy.values)){try{const parsed=JSON.parse(value);if(parsed?.kind==='signature'){copy.values[key]=JSON.stringify(parsed)}else if(parsed?.kind==='evidence'&&(parsed.storage==='r2'||parsed.fileId||parsed.photoFileId)){delete parsed.dataUrl;delete parsed.data;delete parsed.previewUrl;copy.values[key]=JSON.stringify(parsed)}}catch{}}return copy}
 
 export class LocalDataService{
   async ensureBundled(kind){const key=`active:${kind}`,cached=await storeGet('records',key);if(cached)return cached;const isPlan=kind==='productionPlan',file=await fileFromUrl(isPlan?bundled.productionPlan:bundled.employees,isPlan?'production-plan.xlsx':'employees.xlsx'),active={file,metadata:metadataFor(file,1,{fileId:`development-${kind}-v1`,uploadedBy:'Datos incluidos'})};return storePut('records',key,active)}
   getActiveProductionPlan(){return this.ensureBundled('productionPlan')}
   getActiveEmployeeDatabase(){return this.ensureBundled('employees')}
-  async replace(kind,file){const key=`active:${kind}`,previous=await this.ensureBundled(kind),active={file,metadata:metadataFor(file,(previous?.metadata?.version||0)+1)};await storePut('records',key,active);return active}
+  async replace(kind,file){const key=`active:${kind}`,previous=await this.ensureBundled(kind),active={file,metadata:metadataFor(file,(previous?.metadata?.version||0)+1)};await storePut('records',key,active);if(kind==='productionPlan'){try{localStorage.setItem('npi_production_plan_updated_v1',crypto.randomUUID())}catch{}document.dispatchEvent(new Event('production-plan-updated'))}return active}
   replaceProductionPlan(file){return this.replace('productionPlan',file)}
   replaceEmployeeDatabase(file){return this.replace('employees',file)}
   uploadProductionPlan(file){return this.replaceProductionPlan(file)}
   uploadEmployeeDatabase(file){return this.replaceEmployeeDatabase(file)}
   async getTemplates(){return Promise.all(Object.entries(bundled.templates).map(async([type,url])=>{const key=`template:${type}:${TEMPLATE_CACHE_VERSION[type]}`,cached=await storeGet('records',key);if(cached)return{type,file:cached};const file=await fileFromUrl(url,url.split('/').pop());await storePut('records',key,file);return{type,file}}))}
   async uploadTemplate(file,type){await storePut('records',`template:${type}:${TEMPLATE_CACHE_VERSION[type]}`,file);return{ok:true,name:file.name,type}}
-  async saveGeneratedFile(file,metadata){const records=await this.getGeneratedFiles(),record={id:crypto.randomUUID(),name:file.name,date:new Date().toISOString(),...compactSignatureMetadata(metadata),file,pendingSync:false};records.unshift(record);await storePut('records','generated',records);return record}
+  async saveGeneratedFile(file,metadata){
+    const records=await this.getGeneratedFiles(),editing=metadata.type==='material'&&metadata.reportId;
+    const previous=editing?records.find(record=>record.id===metadata.reportId):null;
+    if(editing&&!previous)throw new Error('No se encontro el reporte que se esta editando. Vuelve a abrirlo desde Generados.');
+    const record={...previous,...compactSignatureMetadata(metadata),id:previous?.id||crypto.randomUUID(),name:file.name,date:new Date().toISOString(),version:(previous?.version||0)+1,file,pendingSync:false};
+    if(previous){const {previousVersions,...snapshot}=previous;record.previousVersions=[...(previousVersions||[]),snapshot];}
+    await storePut('records','generated',[record,...records.filter(item=>item.id!==record.id)]);
+    return record;
+  }
   async getGeneratedFiles(){return(await storeGet('records','generated'))||[]}
   async deleteGeneratedFile(item){const id=typeof item==='string'?item:item?.id,records=await this.getGeneratedFiles(),remaining=records.filter(record=>record.id!==id);if(!id||remaining.length===records.length)throw new Error('No se encontró el archivo que deseas eliminar.');await storePut('records','generated',remaining);return{ok:true,id}}
   async getConfiguration(){return preferences.get()}
@@ -70,6 +80,62 @@ export class GoogleDriveService extends LocalDataService{
   async submitSignature(token,dataUrl){const data=await this.request('submitSignature',{token,dataUrl});return data.data||data}
 }
 
+export class BackendDataService{
+  constructor(fallback){
+    this.fallback=fallback;
+    return new Proxy(this,{get:(target,property,receiver)=>{if(property in target){const value=Reflect.get(target,property,receiver);return typeof value==='function'?value.bind(target):value}const value=target.fallback?.[property];return typeof value==='function'?value.bind(target.fallback):value}});
+  }
+  async request(path,options={}){
+    const response=await fetch(path,{credentials:'same-origin',...options,headers:{...(options.headers||{})}});
+    const data=await response.json().catch(()=>({}));
+    if(!response.ok||data.ok===false)throw new Error(data.message||`API HTTP ${response.status}`);
+    return data;
+  }
+  async ensureSession(){
+    const status=await this.request('/api/auth/status');
+    if(status.authenticated)return;
+    const password=prompt('Contraseña para guardar Production Plan');
+    if(!password)throw new Error('Se requiere contraseña para guardar en Neon/R2.');
+    await this.request('/api/auth/login',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({password})});
+  }
+  getAuthState(){return this.request('/api/auth/status').then(status=>({configured:true,authenticated:Boolean(status.authenticated),source:'neon-r2'})).catch(()=>({configured:false,authenticated:false,source:'local'}))}
+  async getProductionPlanRows(){
+    try{const data=await this.request('/api/production-plan/rows');return{rows:data.rows||[],source:data.source||'neon-r2',metadata:data.metadata||{fileName:'Production Plan'}}}
+    catch{return null}
+  }
+  async stageProductionPlanImport(file,parsed){
+    await this.ensureSession();
+    const base64=await encodeBase64File(file);
+    const data=await this.request('/api/production-plan/imports',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({file:{name:file.name,type:file.type||excelType,size:file.size,base64},parsed:{...parsed,workbook:undefined,buffer:undefined}})});
+    return data.import||data;
+  }
+  async getProductionPlanImport(id){
+    const data=await this.request(`/api/production-plan/imports?id=${encodeURIComponent(id)}`);
+    return data.import||data;
+  }
+  async getPendingProductionPlanImport(){
+    const data=await this.request('/api/production-plan/imports');
+    return data.import||null;
+  }
+  async applyProductionPlanImport(id){
+    await this.ensureSession();
+    return this.request(`/api/production-plan/imports?id=${encodeURIComponent(id)}`,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({action:'apply'})});
+  }
+  async cancelProductionPlanImport(id){
+    await this.ensureSession();
+    const data=await this.request(`/api/production-plan/imports?id=${encodeURIComponent(id)}`,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({action:'cancel'})});
+    return data.import||data;
+  }
+  async saveProductionPlanAdjustment(rowId,fieldName,adjustedValue,reason){
+    await this.ensureSession();
+    return this.request('/api/production-plan/adjustments',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({rowId,fieldName,adjustedValue,reason})});
+  }
+  async retireProductionPlanAdjustment(rowId,fieldName){
+    await this.ensureSession();
+    return this.request('/api/production-plan/adjustments',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({action:'retire',rowId,fieldName})});
+  }
+}
+
 const SUPABASE_ENV=globalThis.__APP_ENV__||{};
 const EMPLOYEE_COLUMNS=['employee_number','full_name','shift','line','area','department','position','operation','packing_category','line_area','is_active','source_data'];
 const employeeToApp=row=>({id:row.id,employeeNumber:row.employee_number,fullName:row.full_name,shift:row.shift||'',line:row.line||'',area:row.area||'',department:row.department||'',position:row.position||'',operation:row.operation||'',packingCategory:row.packing_category||'',lineArea:row.line_area||'',raw:row.source_data||{},skills:(row.employee_skills||[]).map(skill=>({id:skill.id,key:skill.skill_key,name:skill.skill_name,value:skill.skill_value||'',isQualified:skill.is_qualified,raw:skill.source_data||{}})),updatedAt:row.updated_at,pendingSync:Boolean(row.pendingSync)});
@@ -84,6 +150,25 @@ export class SupabaseDataService{
     this.key=String(key||'').trim();
     this.client=this.url&&this.key&&globalThis.supabase?.createClient?globalThis.supabase.createClient(this.url,this.key,{auth:{persistSession:true,autoRefreshToken:true,detectSessionInUrl:true}}):null;
     return new Proxy(this,{get:(target,property,receiver)=>{if(property in target){const value=Reflect.get(target,property,receiver);return typeof value==='function'?value.bind(target):value}const value=target.fallback?.[property];return typeof value==='function'?value.bind(target.fallback):value}});
+  }
+  async cachedDataset(kind, dependencies, load, {force=false,plantId:requestedPlant}={}){
+    const session=await this.requireSession(),plantId=requestedPlant||await this.getPlantId();
+    // A cache is never shared between projects, users, or plants.
+    const key=`validated:v1:${this.url}:${session.user.id}:${plantId}:${kind}`;
+    return validatedRead({key,force,load,read:key=>storeGet('records',key),write:(key,value)=>storePut('records',key,value),
+      revision:()=>Promise.all(dependencies.map(table=>readAllPages(()=>this.client.from(table).select('id,updated_at').eq('plant_id',plantId).order('id'))))});
+  }
+  async getProductionPlanRows(options={}){
+    if(!this.client||!(await this.session()))return null;
+    return this.cachedDataset('production-plan',['source_file_versions','production_orders','production_plan_lots','production_plan_manual_adjustments'],()=>this.loadProductionPlanRows(),options);
+  }
+  async getEmployees(filters={}){
+    if(!this.client||!(await this.session()))return null;
+    return this.cachedDataset('employees',['employees','employee_skills'],()=>this.loadEmployees(filters),filters);
+  }
+  async getMaterialDeliveryReports(options={}){
+    if(!this.client||!(await this.session()))return[];
+    return this.cachedDataset('material-report-summaries-parts-v5',['material_delivery_reports','material_delivery_files'],()=>this.loadMaterialDeliveryReports(),options);
   }
   isConfigured(){return Boolean(this.client)}
   async session(){if(!this.client)return null;return(await this.client.auth.getSession()).data.session||null}
@@ -109,6 +194,29 @@ export class SupabaseDataService{
     return{unsubscribe:()=>{if(removed)return Promise.resolve('ok');removed=true;return this.client.removeChannel(channel)}};
   }
   async getAuthState(){const session=await this.session();if(!session)return{configured:this.isConfigured(),authenticated:false,email:'',plantId:'',plantCode:'',role:''};const profile=await this.client.from('profiles').select('default_plant_id').eq('id',session.user.id).maybeSingle();if(profile.error)throw profile.error;let plantCode='',role='';if(profile.data?.default_plant_id){const[plant,membership]=await Promise.all([this.client.from('plants').select('code').eq('id',profile.data.default_plant_id).maybeSingle(),this.client.from('plant_members').select('role,is_active').eq('plant_id',profile.data.default_plant_id).eq('user_id',session.user.id).maybeSingle()]);if(plant.error)throw plant.error;if(membership.error)throw membership.error;plantCode=plant.data?.code||'';role=membership.data?.is_active?membership.data.role:''}return{configured:true,authenticated:true,email:session.user.email||'',plantId:profile.data?.default_plant_id||'',plantCode,role}}
+  async uploadMaterialDeliveryFileToR2(file,{plantId,reportId,version}){
+    const response=await fetch('/api/material-delivery-files/upload',{method:'POST',credentials:'same-origin',headers:{'Content-Type':'application/json'},body:JSON.stringify({plant_id:plantId,report_id:reportId,report_version:version,original_name:file.name,mime_type:file.type||excelType,file_size:file.size,data:await encodeBase64File(file)})});
+    let result=null;try{result=await response.json()}catch{}
+    if(!response.ok||result?.ok===false)throw new Error(result?.message||'No fue posible subir el Excel a R2.');
+    return result.file;
+  }
+  async saveMaterialDeliveryFileArtifact({plantId,reportId,version,file,session}){
+    const safeName=file.name.replace(/[^a-zA-Z0-9._-]/g,'_');
+    try{
+      const r2File=await this.uploadMaterialDeliveryFileToR2(file,{plantId,reportId,version});
+      const savedFile=await this.client.from('material_delivery_files').insert({plant_id:plantId,report_id:reportId,report_version:version,file_kind:'xlsx',storage_bucket:'r2',storage_path:r2File.object_key,original_name:file.name,mime_type:file.type||excelType,size_bytes:r2File.size_bytes||file.size,created_by:session.user.id,updated_by:session.user.id}).select('*').single();
+      if(savedFile.error)throw savedFile.error;
+      return{storageBucket:'r2',storagePath:r2File.object_key};
+    }catch(error){
+      console.warn('R2 Material Delivery upload failed; using Supabase Storage fallback:',error);
+      const storagePath=`${plantId}/material-delivery/${reportId}/v${version}/${safeName}`;
+      const upload=await this.client.storage.from('report-files').upload(storagePath,file,{contentType:file.type||excelType,upsert:false});
+      if(upload.error)throw upload.error;
+      const savedFile=await this.client.from('material_delivery_files').insert({plant_id:plantId,report_id:reportId,report_version:version,file_kind:'xlsx',storage_bucket:'report-files',storage_path:storagePath,original_name:file.name,mime_type:file.type||excelType,size_bytes:file.size,created_by:session.user.id,updated_by:session.user.id}).select('*').single();
+      if(savedFile.error)throw savedFile.error;
+      return{storageBucket:'report-files',storagePath};
+    }
+  }
   async saveMaterialDeliveryReport(file,metadata={}){
     if(metadata.reportId)return this.saveMaterialDeliveryReportVersion(metadata.reportId,file,metadata);
     const session=await this.requireSession(),plantId=await this.getPlantId(),values=metadata.values||{};
@@ -116,40 +224,48 @@ export class SupabaseDataService{
     const reportPayload={plant_id:plantId,report_number:reportNumber,status:materialReportStatus(values),rolling:values.rolling||null,internal_model:values.internalModel||null,customer_model:values.customerModel||null,line:values.line||null,trial_date:values.date||null,current_version:1,form_data:values,created_by:session.user.id,updated_by:session.user.id};
     const created=await this.client.from('material_delivery_reports').insert(reportPayload).select('*').single();
     if(created.error)throw created.error;
-    const report=created.data,safeName=file.name.replace(/[^a-zA-Z0-9._-]/g,'_'),storagePath=`${plantId}/material-delivery/${report.id}/v1/${safeName}`;
+    const report=created.data;
     try{
       const version=await this.client.from('material_delivery_report_versions').insert({plant_id:plantId,report_id:report.id,version:1,form_data:values,change_summary:'CreaciÃ³n del reporte',created_by:session.user.id,updated_by:session.user.id});
       if(version.error)throw version.error;
-      const upload=await this.client.storage.from('report-files').upload(storagePath,file,{contentType:file.type||excelType,upsert:false});
-      if(upload.error)throw upload.error;
-      const savedFile=await this.client.from('material_delivery_files').insert({plant_id:plantId,report_id:report.id,report_version:1,file_kind:'xlsx',storage_bucket:'report-files',storage_path:storagePath,original_name:file.name,mime_type:file.type||excelType,size_bytes:file.size,created_by:session.user.id,updated_by:session.user.id}).select('*').single();
-      if(savedFile.error)throw savedFile.error;
-      return{id:report.id,name:file.name,date:report.created_at,type:'material',order:report.rolling||'',reportNumber,status:report.status,version:1,values,internalModel:report.internal_model||'',customerModel:report.customer_model||'',storageBucket:'report-files',storagePath};
+      const artifact=await this.saveMaterialDeliveryFileArtifact({plantId,reportId:report.id,version:1,file,session});
+      return{id:report.id,name:file.name,date:report.created_at,type:'material',order:report.rolling||'',reportNumber,status:report.status,version:1,values,internalModel:report.internal_model||'',customerModel:report.customer_model||'',storageBucket:artifact.storageBucket,storagePath:artifact.storagePath};
     }catch(error){await this.client.from('material_delivery_reports').update({status:'draft',updated_by:session.user.id}).eq('id',report.id);throw error}
   }
   async saveMaterialDeliveryReportVersion(reportId,file,metadata={}){
     const session=await this.requireSession(),plantId=await this.getPlantId(),values=metadata.values||{};
     const saved=await this.client.rpc('save_material_delivery_version',{target_report_id:reportId,target_form_data:values,target_status:materialReportStatus(values),target_change_summary:metadata.changeSummary||'ActualizaciÃ³n desde el formulario'});
     if(saved.error)throw saved.error;
-    const report=Array.isArray(saved.data)?saved.data[0]:saved.data,version=Number(report.version),safeName=file.name.replace(/[^a-zA-Z0-9._-]/g,'_'),storagePath=`${plantId}/material-delivery/${reportId}/v${version}/${safeName}`;
-    const upload=await this.client.storage.from('report-files').upload(storagePath,file,{contentType:file.type||excelType,upsert:false});
-    if(upload.error)throw upload.error;
-    const savedFile=await this.client.from('material_delivery_files').insert({plant_id:plantId,report_id:reportId,report_version:version,file_kind:'xlsx',storage_bucket:'report-files',storage_path:storagePath,original_name:file.name,mime_type:file.type||excelType,size_bytes:file.size,created_by:session.user.id,updated_by:session.user.id}).select('*').single();
-    if(savedFile.error)throw savedFile.error;
-    return{id:reportId,name:file.name,date:report.updated_at,type:'material',order:values.rolling||'',reportNumber:report.report_number,status:report.status,version,values,internalModel:values.internalModel||'',customerModel:values.customerModel||'',storageBucket:'report-files',storagePath};
+    const report=Array.isArray(saved.data)?saved.data[0]:saved.data,version=Number(report.version),artifact=await this.saveMaterialDeliveryFileArtifact({plantId,reportId,version,file,session});
+    return{id:reportId,name:file.name,date:report.updated_at,type:'material',order:values.rolling||'',reportNumber:report.report_number,status:report.status,version,values,internalModel:values.internalModel||'',customerModel:values.customerModel||'',storageBucket:artifact.storageBucket,storagePath:artifact.storagePath};
   }
-  async getMaterialDeliveryReports(){
+  async loadMaterialDeliveryReports(){
     if(!this.client||!(await this.session()))return[];
     const plantId=await this.getPlantId(),[reports,files]=await Promise.all([
-      this.client.from('material_delivery_reports').select('id,report_number,status,rolling,internal_model,customer_model,line,trial_date,current_version,form_data,created_at,updated_at').eq('plant_id',plantId).order('updated_at',{ascending:false}),
-      this.client.from('material_delivery_files').select('report_id,file_kind,storage_bucket,storage_path,original_name,mime_type,size_bytes,report_version').eq('plant_id',plantId).eq('file_kind','xlsx')
+      readAllPages(()=>this.client.from('material_delivery_reports').select(MATERIAL_SUMMARY_SELECT).eq('plant_id',plantId).order('updated_at',{ascending:false}).order('id')),
+      readAllPages(()=>this.client.from('material_delivery_files').select('report_id,storage_bucket,storage_path,original_name,report_version').eq('plant_id',plantId).eq('file_kind','xlsx').order('id'))
     ]);
-    if(reports.error)throw reports.error;if(files.error)throw files.error;
-    const artifacts=new Map(files.data.map(file=>[`${file.report_id}:${file.report_version}`,file]));
-    return reports.data.map(report=>{const artifact=artifacts.get(`${report.id}:${report.current_version}`);return{id:report.id,name:artifact?.original_name||`${report.report_number}.xlsx`,date:report.updated_at,type:'material',order:report.rolling||'',reportNumber:report.report_number,status:report.status,version:report.current_version,values:report.form_data||{},storageBucket:artifact?.storage_bucket,storagePath:artifact?.storage_path,internalModel:report.internal_model||'',customerModel:report.customer_model||'',line:report.line||'',trialDate:report.trial_date||''}})
+    const artifacts=new Map(files.map(file=>[`${file.report_id}:${file.report_version}`,file]));
+    return reports.map(report=>{const artifact=artifacts.get(`${report.id}:${report.current_version}`);return{id:report.id,name:artifact?.original_name||`${report.report_number}.xlsx`,date:report.updated_at,type:'material',order:report.rolling||'',reportNumber:report.report_number,status:report.status,version:report.current_version,values:materialSummaryValues(report),summaryOnly:true,storageBucket:artifact?.storage_bucket,storagePath:artifact?.storage_path,internalModel:report.internal_model||'',customerModel:report.customer_model||'',line:report.line||'',trialDate:report.trial_date||''}})
+  }
+  async getGeneratedReportDetails(item){
+    if(!item?.summaryOnly)return item;
+    await this.requireSession();
+    const plantId=await this.getPlantId();
+    const result=await this.client.from('material_delivery_reports').select('form_data,current_version,updated_at').eq('plant_id',plantId).eq('id',item.id).single();
+    if(result.error)throw result.error;
+    return{...item,values:result.data.form_data||{},version:result.data.current_version,date:result.data.updated_at,summaryOnly:false};
   }
   async downloadGeneratedReport(item){
     if(!item?.storageBucket||!item?.storagePath)throw new Error('Este reporte todavÃ­a no tiene un archivo generado.');
+    if(item.storageBucket==='r2'){
+      const response=await fetch(`/api/material-delivery-files/url?path=${encodeURIComponent(item.storagePath)}`,{credentials:'same-origin'});
+      let signed=null;try{signed=await response.json()}catch{}
+      if(!response.ok||signed?.ok===false)throw new Error(signed?.message||'No fue posible preparar la descarga desde R2.');
+      const fileResponse=await fetch(signed.url);
+      if(!fileResponse.ok)throw new Error('No fue posible descargar el reporte desde R2.');
+      return new File([await fileResponse.blob()],item.name,{type:excelType});
+    }
     const result=await this.client.storage.from(item.storageBucket).download(item.storagePath);
     if(result.error)throw result.error;
     return new File([result.data],item.name,{type:result.data.type||excelType});
@@ -162,10 +278,16 @@ export class SupabaseDataService{
     if(files.error)throw files.error;
     const buckets=new Map();
     for(const file of files.data||[]){if(!file.storage_bucket||!file.storage_path)continue;if(!buckets.has(file.storage_bucket))buckets.set(file.storage_bucket,[]);buckets.get(file.storage_bucket).push(file.storage_path)}
+    const r2Paths=buckets.get('r2')||[];
+    buckets.delete('r2');
     const deleted=await this.client.from('material_delivery_reports').delete().eq('plant_id',plantId).eq('id',item.id).select('id').maybeSingle();
     if(deleted.error)throw deleted.error;
     if(!deleted.data)throw new Error('No se eliminó el reporte. Verifica que tu cuenta tenga permiso de administrador.');
     for(const[bucket,paths]of buckets)for(let index=0;index<paths.length;index+=1000){const removed=await this.client.storage.from(bucket).remove(paths.slice(index,index+1000));if(removed.error)throw new Error(`El reporte se eliminó, pero no fue posible limpiar un archivo del almacenamiento: ${removed.error.message}`)}
+    for(const path of r2Paths){
+      try{const response=await fetch(`/api/material-delivery-files?path=${encodeURIComponent(path)}`,{method:'DELETE',credentials:'same-origin'});if(!response.ok)console.warn('No fue posible limpiar archivo R2:',path)}
+      catch(error){console.warn('No fue posible limpiar archivo R2:',path,error)}
+    }
     return{ok:true,id:item.id};
   }
   async saveGeneratedFile(file,metadata){if(metadata?.type==='material')return this.saveMaterialDeliveryReport(file,metadata);return this.fallback.saveGeneratedFile(file,metadata)}
@@ -190,7 +312,7 @@ export class SupabaseDataService{
     }
     return rows;
   }
-  async getEmployees(filters={}){
+  async loadEmployees(filters={}){
     if(!this.client||!(await this.session()))return null;
     try{
       const plantId=filters.plantId||await this.getPlantId(),databaseRows=await this.fetchEmployeePages(plantId),rows=databaseRows.map(employeeToApp);
@@ -264,13 +386,17 @@ export class SupabaseDataService{
       return{ok:true,version,imported:parsed.rows.length,duplicates:parsed.duplicates||0,rejected:parsed.rejected||0,skills:skills.length};
     }catch(error){await storePut('records','supabase:pending-import',{file,parsed,queuedAt:new Date().toISOString(),error:error.message});return{pendingSync:true,error:error.message}}
   }
-  async getProductionPlanRows(){
+  async loadProductionPlanRows(){
     if(!this.client||!(await this.session()))return null;
     try{
       const plantId=await this.getPlantId(),rows=[];
-      for(let from=0;;from+=500){const result=await this.client.from('production_plan_effective').select('*').eq('plant_id',plantId).eq('is_active',true).order('order_no').range(from,from+499);if(result.error)throw result.error;rows.push(...result.data);if(result.data.length<500)break}
+      for(let from=0;;from+=500){const result=await this.client.from('production_plan_effective').select('lot_id,lot_version_id,source_file_version_id,base_plan_number,order_no,is_active,imported_data,effective_data,manual_adjustments').eq('plant_id',plantId).eq('is_active',true).order('order_no').range(from,from+499);if(result.error)throw result.error;rows.push(...result.data);if(result.data.length<500)break}
       if(!rows.length)return null;
-      const schedules=[];for(let offset=0;offset<rows.length;offset+=100){const ids=rows.slice(offset,offset+100).map(row=>row.lot_version_id);const result=await this.client.from('production_plan_schedule_values').select('lot_version_id,schedule_date,shift,quantity,source_column').in('lot_version_id',ids).order('schedule_date');if(result.error)throw result.error;schedules.push(...result.data)}
+      const schedules=[];
+      for(let offset=0;offset<rows.length;offset+=100){
+        const ids=rows.slice(offset,offset+100).map(row=>row.lot_version_id);
+        schedules.push(...await readAllPages(()=>this.client.from('production_plan_schedule_values').select('lot_version_id,schedule_date,shift,quantity,source_column').in('lot_version_id',ids).order('lot_version_id').order('schedule_date').order('shift')));
+      }
       const scheduleMap=new Map();for(const schedule of schedules){if(!scheduleMap.has(schedule.lot_version_id))scheduleMap.set(schedule.lot_version_id,[]);scheduleMap.get(schedule.lot_version_id).push(schedule)}
       const active=await this.client.from('source_file_versions').select('id,version,original_name,created_at').eq('plant_id',plantId).eq('resource_type','production_plan').eq('is_active',true).maybeSingle();if(active.error)throw active.error;
       const result={rows:rows.map(row=>productionToApp(row,scheduleMap.get(row.lot_version_id)||[])),source:'supabase',metadata:{fileId:active.data?.id||'',fileName:active.data?.original_name||'Production Plan · Supabase',uploadedAt:active.data?.created_at||new Date().toISOString(),version:active.data?.version||'DB',plantId}};
@@ -316,7 +442,7 @@ export class SupabaseDataService{
     if(pending.error)throw pending.error;
     return pending.data?.id?this.getProductionPlanImport(pending.data.id):null;
   }
-  async applyProductionPlanImport(importId){await this.requireSession();const result=await this.client.rpc('apply_production_plan_import',{target_import_id:importId});if(result.error)throw result.error;const plan=await this.getProductionPlanRows();return{...result.data,plan}}
+  async applyProductionPlanImport(importId){await this.requireSession();const result=await this.client.rpc('apply_production_plan_import',{target_import_id:importId});if(result.error)throw result.error;const plan=await this.getProductionPlanRows({force:true});return{...result.data,plan}}
   async cancelProductionPlanImport(importId){const session=await this.requireSession(),result=await this.client.from('production_plan_imports').update({status:'cancelled',cancelled_at:new Date().toISOString(),cleanup_eligible_at:new Date().toISOString(),updated_by:session.user.id}).eq('id',importId).in('status',['uploaded','staging','invalid','ready','failed']).select('*').single();if(result.error)throw result.error;return result.data}
   async saveProductionPlanAdjustment(lotId,fieldName,adjustedValue,reason){
     const allowed=new Set(['line','materialType','destination','brand','peDoc','orderQty','planQuantity','productionDate','workOrderNo','plannedStartTime','plannedEndTime','orderRemarks','priority','productionStatus','planningStatus','scheduleStatus','remark']);
@@ -355,4 +481,4 @@ export class SupabaseDataService{
 }
 
 export const preferences={get(){try{return{...DEFAULTS,...JSON.parse(localStorage.getItem(PREFERENCES_KEY)||'{}')}}catch{return{...DEFAULTS}}},save(value){const allowed={apiUrl:value.apiUrl,serviceMode:value.serviceMode,plant:value.plant,area:value.area,prefix:value.prefix};localStorage.setItem(PREFERENCES_KEY,JSON.stringify({...this.get(),...allowed}))}};
-export function createDataService(settings=preferences.get()){const fallback=settings.serviceMode==='google'?new GoogleDriveService(settings.apiUrl):new LocalDataService();return SUPABASE_ENV.SUPABASE_URL&&SUPABASE_ENV.SUPABASE_PUBLISHABLE_KEY?new SupabaseDataService(fallback):fallback}
+export function createDataService(settings=preferences.get()){const fallback=settings.serviceMode==='google'?new GoogleDriveService(settings.apiUrl):new LocalDataService();const backend=typeof location!=='undefined'&&location.protocol!=='file:'?new BackendDataService(fallback):fallback;return SUPABASE_ENV.SUPABASE_URL&&SUPABASE_ENV.SUPABASE_PUBLISHABLE_KEY?new SupabaseDataService(backend):backend}

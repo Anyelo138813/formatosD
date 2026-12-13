@@ -1,0 +1,7 @@
+.env
+env.js
+supabase/.temp/
+.vercel/
+dist/
+.vercel
+.env.local

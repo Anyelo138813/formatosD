@@ -1,0 +1,1977 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Validacion NPI - Captura de Muestras</title>
+  <script>if(window.parent!==window)document.documentElement.classList.add('annex-embedded');</script>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
+  <script src="../js/vendor/xlsx-populate-no-encryption-1.21.0.min.js"></script>
+  <script src="../js/vendor/jszip-3.10.1.min.js"></script>
+  <script src="excel-photos.js"></script>
+  <script src="report-storage.js"></script>
+  <script src="../js/vendor/supabase-js-2.110.7.umd.js"></script>
+  <script src="../formatos/env.js" onerror="globalThis.__APP_ENV__=Object.freeze({})"></script>
+  <style>
+    .report-actions{display:flex;flex-wrap:wrap;gap:8px;padding:12px;background:#fff;border-top:1px solid #dfe5ea;margin-top:16px}
+    .report-actions button{border:1px solid #cbd5e1;border-radius:6px;padding:8px 12px;font-weight:700;background:#fff;color:#172433;cursor:pointer}
+    .report-actions #saveDraftBtn{background:#2563eb;color:#fff}
+    .report-actions #exportBtn{background:#15803d;color:#fff}
+    .report-actions #testModeBtn{background:#f8fafc;color:#0f172a}
+    .report-actions #testModeBtn.active{background:#f59e0b;color:#111827;border-color:#d97706}
+    .report-actions button:disabled{opacity:.5;cursor:not-allowed}
+    .report-actions p{flex-basis:100%;margin:0;font-size:12px;color:#64748b}
+    .annex-save-progress{flex-basis:100%;padding:12px;border:1px solid #bfdbfe;border-radius:8px;background:#eff6ff;color:#1e40af;font-size:13px}
+    .annex-save-progress[hidden]{display:none}
+    .annex-save-progress progress{display:block;width:100%;height:10px;margin-top:8px;accent-color:#1677c8}
+    #saveDraftBtn[aria-busy="true"]::before,.annex-save-progress[aria-busy="true"] #annexSaveProgressText::before{content:'';display:inline-block;width:15px;height:15px;margin-right:8px;border:2px solid currentColor;border-right-color:transparent;border-radius:50%;vertical-align:middle;animation:annex-save-spin .75s linear infinite}
+    @keyframes annex-save-spin{to{transform:rotate(360deg)}}
+    html.annex-embedded,html.annex-embedded body{overflow:hidden}
+    /* Match Engineering Report typography and cards without changing content. */
+    html body{font-family:Inter,Segoe UI,sans-serif;color:#172433;background:#f3f6f8}
+    body{margin:0;padding:18px;box-sizing:border-box}
+    body>.annex-page{width:100%;max-width:none;min-width:0;box-sizing:border-box;border:1px solid #dfe5ea;border-radius:10px;box-shadow:0 12px 32px rgba(22,42,58,.09)}
+    html.annex-embedded body{padding:0}
+    html.annex-embedded .annex-page{width:100%;max-width:none;margin:0;padding:18px;border:0;border-radius:0;box-shadow:none}
+    @media(max-width:640px){body{padding:10px}.annex-page{padding:14px}}
+    body>div>h1{font-size:17px;line-height:1.45;color:#172433}
+    .report-actions button,#refreshPlanLookup{border:1px solid #dfe5ea;border-radius:8px;padding:11px 14px;font:800 12px Inter,Segoe UI,sans-serif;color:#172433;background:#fff}
+    .report-actions #saveDraftBtn{background:#1677c8;color:#fff}
+    #npiForm>div.grid{gap:14px}
+    #npiForm label,#npiForm legend{font-size:12px;font-weight:800;color:#334252}
+    #npiForm input:not([type="checkbox"]):not([type="file"]),#npiForm select,#npiForm textarea{border:1px solid #dfe5ea;border-radius:8px;background:#fff;padding:10px 11px;font:600 13px Inter,Segoe UI,sans-serif;color:#172433;box-shadow:none;min-width:0;max-width:100%}
+    #npiForm>div.grid input{margin-top:6px}
+    #npiForm input[readonly]{background:#f3f6f8}
+    #npiForm>div.mt-4{border:1px solid #cfe3f2;border-radius:9px;background:#f2f8fd;padding:13px 14px}
+    #npiForm>div.mt-4 strong{color:#11314a;font-size:13px}
+    #planLookupStatus.text-blue-800{color:#3d6988}
+    .checklist-accordion{border:1px solid #dfe5ea;border-radius:8px;background:#fff;box-shadow:0 8px 22px rgba(22,42,58,.05)}
+    .checklist-accordion>summary{padding:14px 18px;background:#f8fbfd;color:#172433;font-size:14px;font-weight:700}
+    .checklist-accordion[open]>summary{border-bottom:1px solid #dfe5ea}
+    .checklist-accordion .accordion-icon{color:#1677c8;font-size:12px}
+    .checklist-accordion>div{padding:18px}
+    .checklist-accordion>div>p{color:#6f7c89;font-size:12px;line-height:1.45}
+    .checklist-accordion .grid[id$="ChecklistContainer"]>div{padding:18px;border:1px solid #dfe5ea;border-radius:8px;background:#fff;box-shadow:0 8px 22px rgba(22,42,58,.05)}
+    .checklist-accordion .grid[id$="ChecklistContainer"]>div>div:first-child>label{font-size:14px;font-weight:700;color:#172433}
+    .checklist-accordion label>span.font-normal{font-size:12px;font-weight:400;color:#6f7c89;line-height:1.45}
+    #npiForm fieldset,#npiForm [id$="_hdmiContainer"]{border-color:#dfe5ea;border-radius:8px}
+    #npiForm [id$="_photoContainer"]{border:1px dashed #bfd2df;border-radius:8px;background:#f8fbfd;padding:11px;margin-top:8px}
+    .annex-photo-preview{display:grid;grid-template-columns:120px minmax(0,1fr);align-items:center;gap:8px;margin-top:8px;border:1px solid #dfe5ea;border-radius:8px;background:#fff;padding:7px;font-size:11px;color:#475569}
+    .annex-enlarge-photo{padding:0;border:0;background:transparent;cursor:zoom-in}
+    .annex-photo-preview.hidden{display:none}
+    .annex-photo-preview img{width:120px;height:90px;object-fit:contain;border-radius:6px;border:1px solid #dfe5ea;background:#f8fafc}
+    .annex-photo-preview strong{display:block;color:#172433;font-size:11px}
+    .annex-photo-input-list{display:grid;gap:6px;margin-top:4px}
+    .annex-photo-input-row{display:flex;align-items:center;gap:8px}
+    .annex-photo-input-row input[type="file"]{flex:1;min-width:0}
+    .annex-add-photo{flex:0 0 34px;width:34px;height:34px;border:1px solid #bfd2df;border-radius:7px;background:#fff;color:#1677c8;font-size:22px;font-weight:700;line-height:1;cursor:pointer}
+    .annex-add-photo:hover{background:#f2f8fd}
+    .annex-remove-photo{border:1px solid #fecaca;border-radius:6px;background:#fff7f7;color:#b91c1c;padding:6px 9px;font-size:11px;font-weight:700;cursor:pointer}
+    .annex-remove-photo:hover{background:#fee2e2}
+    #npiForm input[type="file"]{font:400 12px Inter,Segoe UI,sans-serif}
+    #generatedTabPanel>section{border-color:#dfe5ea;border-radius:8px;background:#fff;box-shadow:0 8px 22px rgba(22,42,58,.05)}
+    #generatedTabPanel h2{font-size:17px;color:#172433}
+    #generatedTabPanel table{font-size:13px}
+    #generatedTabPanel thead tr{background:#f8fbfd}
+  </style>
+</head>
+<body class="bg-gray-100 p-8">
+  <div class="annex-page mx-auto bg-white p-6 rounded-lg shadow-md">
+    <h1 class="text-2xl font-bold mb-6 text-gray-800">New Model Sample VS Production sample Check List Evaluation</h1>
+    <title>Validacion NPI - Captura de Muestras</title>
+
+    <main class="min-w-0">
+    <section id="captureTabPanel" class="annex-tab-panel">
+    <form id="npiForm" class="space-y-4">
+      <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+        <label class="block text-sm font-medium text-gray-700">Model Name:
+          <input type="text" id="modelName" list="modelOptions" required class="mt-1 block w-full rounded-md border-gray-300 shadow-sm border p-2">
+        </label>
+        <label class="block text-sm font-medium text-gray-700">Rolling #:
+          <input type="text" id="rollingNumber" list="rollingOptions" required class="mt-1 block w-full rounded-md border-gray-300 shadow-sm border p-2">
+        </label>
+        <label class="block text-sm font-medium text-gray-700">Customer Model:
+          <input type="text" id="customerModel" class="mt-1 block w-full rounded-md border-gray-300 shadow-sm border p-2">
+        </label>
+        <label class="block text-sm font-medium text-gray-700">Trial Run Line:
+          <input type="text" id="trialRunLine" class="mt-1 block w-full rounded-md border-gray-300 shadow-sm border p-2">
+        </label>
+        <label class="block text-sm font-medium text-gray-700">Check List Issue Date:
+          <input type="date" id="issueDate" required class="mt-1 block w-full rounded-md border-gray-300 shadow-sm border p-2">
+        </label>
+        <label class="block text-sm font-medium text-gray-700">Trial Production Date:
+          <input type="date" id="trialDate" required class="mt-1 block w-full rounded-md border-gray-300 shadow-sm border p-2">
+        </label>
+        <label class="block text-sm font-medium text-gray-700">M/P Date:
+          <input type="date" id="mpDate" class="mt-1 block w-full rounded-md border-gray-300 shadow-sm border p-2">
+        </label>
+        <label class="block text-sm font-medium text-gray-700">Trial sample SN:
+          <input type="text" id="trialSampleSn" required class="mt-1 block w-full rounded-md border-gray-300 shadow-sm border p-2">
+        </label>
+        <label class="block text-sm font-medium text-gray-700">Material Type:
+          <input type="text" id="materialType" class="mt-1 block w-full rounded-md border-gray-300 shadow-sm border p-2">
+        </label>
+        <label class="block text-sm font-medium text-gray-700">Market:
+          <input type="text" id="market" class="mt-1 block w-full rounded-md border-gray-300 shadow-sm border p-2">
+        </label>
+        <label class="block text-sm font-medium text-gray-700">Engineer in Charge:
+          <input type="text" id="engineerInCharge" class="mt-1 block w-full rounded-md border-gray-300 shadow-sm border p-2">
+        </label>
+      </div>
+      <datalist id="rollingOptions"></datalist>
+      <datalist id="modelOptions"></datalist>
+      <div class="mt-4 rounded-md border border-blue-100 bg-blue-50 p-3">
+        <div class="flex flex-col md:flex-row md:items-center md:justify-between gap-3">
+          <div>
+            <strong class="text-sm text-blue-950">Production Plan</strong>
+            <p class="text-xs text-blue-800 mt-1" id="planLookupStatus">Cargando datos del plan...</p>
+          </div>
+          <button id="refreshPlanLookup" type="button" class="bg-white text-blue-700 border border-blue-200 py-2 px-3 rounded-md text-xs font-bold hover:bg-blue-100">
+            Actualizar plan
+          </button>
+        </div>
+      </div>
+
+      <details class="checklist-accordion border border-gray-200 rounded-lg bg-gray-50 my-4 overflow-hidden">
+        <summary class="cursor-pointer list-none px-4 py-3 font-bold text-gray-800 text-lg flex items-center justify-between gap-3">
+          <span>a) Inspeccion de panel</span>
+          <span class="accordion-icon text-blue-700 text-sm">Abrir</span>
+        </summary>
+        <div class="px-4 pb-4">
+        <p class="text-xs text-gray-500 mb-4">Selecciona OK, NG o N/A. Para OK y NG la fotografia es obligatoria.</p>
+        <div class="grid grid-cols-1 md:grid-cols-2 gap-4" id="panelChecklistContainer"></div>
+        </div>
+      </details>
+
+      <details class="checklist-accordion border border-gray-200 rounded-lg bg-gray-50 my-4 overflow-hidden">
+        <summary class="cursor-pointer list-none px-4 py-3 font-bold text-gray-800 text-lg flex items-center justify-between gap-3">
+          <span>b) Inspeccion electrica</span>
+          <span class="accordion-icon text-blue-700 text-sm">Abrir</span>
+        </summary>
+        <div class="px-4 pb-4">
+        <p class="text-xs text-gray-500 mb-4">Selecciona OK, NG o N/A. Para OK y NG la fotografia es obligatoria.</p>
+        <div class="grid grid-cols-1 md:grid-cols-2 gap-4" id="electricalChecklistContainer"></div>
+        </div>
+      </details>
+
+      <details class="checklist-accordion border border-gray-200 rounded-lg bg-gray-50 my-4 overflow-hidden">
+        <summary class="cursor-pointer list-none px-4 py-3 font-bold text-gray-800 text-lg flex items-center justify-between gap-3">
+          <span>c) Otras funciones</span>
+          <span class="accordion-icon text-blue-700 text-sm">Abrir</span>
+        </summary>
+        <div class="px-4 pb-4">
+        <p class="text-xs text-gray-500 mb-4">Selecciona OK, NG o N/A. Para OK y NG la fotografia es obligatoria.</p>
+        <div class="grid grid-cols-1 md:grid-cols-2 gap-4" id="otherChecklistContainer"></div>
+        </div>
+      </details>
+
+      <details class="checklist-accordion border border-gray-200 rounded-lg bg-gray-50 my-4 overflow-hidden">
+        <summary class="cursor-pointer list-none px-4 py-3 font-bold text-gray-800 text-lg flex items-center justify-between gap-3">
+          <span>d) Inspeccion mecanica</span>
+          <span class="accordion-icon text-blue-700 text-sm">Abrir</span>
+        </summary>
+        <div class="px-4 pb-4">
+        <p class="text-xs text-gray-500 mb-4">Selecciona OK, NG o N/A. Para OK y NG la fotografia es obligatoria.</p>
+        <div class="grid grid-cols-1 md:grid-cols-2 gap-4" id="mecanicalChecklistContainer"></div>
+        </div>
+      </details>
+
+      <details class="checklist-accordion border border-gray-200 rounded-lg bg-gray-50 my-4 overflow-hidden">
+        <summary class="cursor-pointer list-none px-4 py-3 font-bold text-gray-800 text-lg flex items-center justify-between gap-3">
+          <span>e) Inspeccion de ensamble</span>
+          <span class="accordion-icon text-blue-700 text-sm">Abrir</span>
+        </summary>
+        <div class="px-4 pb-4">
+        <p class="text-xs text-gray-500 mb-4">Selecciona OK, NG o N/A. Para OK y NG la fotografia es obligatoria.</p>
+        <div class="grid grid-cols-1 md:grid-cols-2 gap-4" id="assemblyChecklistContainer"></div>
+        </div>
+      </details>
+
+    </form>
+    </section>
+
+    <section id="generatedTabPanel" class="annex-tab-panel hidden">
+    <section class="border border-gray-200 rounded-lg p-4 bg-gray-50">
+      <div class="flex flex-col md:flex-row md:items-center md:justify-between gap-3 mb-4">
+        <div>
+          <h2 class="text-lg font-semibold">Archivos generados</h2>
+          <p class="text-xs text-gray-500">Carga un reporte anterior para editarlo y volver a exportarlo.</p>
+          <button type="button" id="importLegacyAnnexReports" class="border rounded p-2 text-sm">Importar reportes anteriores</button>
+          <p id="annexStorageStatus" role="status" class="text-xs text-gray-500"></p>
+        </div>
+
+      </div>
+      <div class="overflow-auto border border-gray-200 rounded bg-white">
+        <table class="w-full text-left text-sm border-collapse">
+          <thead>
+            <tr class="bg-gray-50">
+              <th class="border-b p-2">Fecha</th>
+              <th class="border-b p-2">Modelo</th>
+              <th class="border-b p-2">Rolling</th>
+              <th class="border-b p-2">Muestras</th>
+              <th class="border-b p-2">Acciones</th>
+            </tr>
+          </thead>
+          <tbody id="generatedReportsTable">
+            <tr><td colspan="5" class="p-6 text-center text-gray-500">Todavia no hay reportes guardados.</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+    </section>
+    <nav class="report-actions" aria-label="Acciones del reporte">
+      <button type="button" onclick="showAnnexTab('capture')">Capturar muestra</button>
+      <button type="button" onclick="newReport()">Nuevo archivo</button>
+      <button id="testModeBtn" type="button">Modo prueba</button>
+      <button id="saveDraftBtn" type="button">Guardar avance</button>
+      <button id="exportBtn" type="button">Finalizar y descargar Excel</button>
+      <div id="annexSaveProgress" class="annex-save-progress" role="status" aria-live="polite" aria-atomic="true" hidden>
+        <span id="annexSaveProgressText"></span>
+        <progress id="annexSaveProgressBar" aria-label="Progreso del guardado"></progress>
+      </div>
+
+      <p>Guarda directamente tu captura. Consulta y edita los reportes desde Engineering Reports.</p>
+    </nav>
+    </main>
+  </div>
+
+  <script>
+    const panelItems=[
+      {
+        title:'Patrones internos',
+        subtitle:"Inspeccionar los patrones internos presionando la tecla 'Screen'. Confirmar que no presenten distorsion y se desplieguen en menos de 2 segundos.",
+        timed:true,
+        timeLimit:3
+      },
+      {
+        title:'Puntos negros',
+        subtitle:"Confirmar que la unidad no cuente con puntos negros. Si existen, verificar conforme al estandar QA-0394-R00."
+      },
+      {
+        title:'Lineas horizontales y verticales',
+        subtitle:'Inspeccionar que los patrones internos no cuenten con lineas horizontales o verticales.'
+      },
+      {
+        title:'Basura',
+        subtitle:'Inspeccionar que la unidad no cuente con basura. Si existe, verificar conforme al estandar QA-0394-R00.'
+      },
+      {
+        title:'Manchas',
+        subtitle:'Inspeccionar que la unidad no cuente con manchas. Si existe, verificar conforme al estandar QA-0394-R00.'
+      },
+      {
+        title:'Fuga de luz',
+        subtitle:'Inspeccionar que la unidad no cuente con fuga de luz. Si existe, verificar conforme al estandar QA-0394-R00.'
+      }
+    ];
+
+    const electricalItems=[
+      {
+        title:'Hi-Pot Test',
+        subtitle:'Verificar que la unidad realice la prueba de Hi-pot correctamente en los equipos Tsuruga, Kikusui o AIP Hi-Pot Equipment configurado a ACW 2546V (5 Sec), IR 500V (2 Sec), la prueba debe realizarse en menos de 10 seg. ',
+        timed:true,
+        timeLimit:11
+      },
+      {
+        title:'Version de software',
+        subtitle:'Verificar la version de software presionando la tecla -Menu-. Confirmar que la version de software concuerda con la informacion de la SOP y el PLM. El menu debe despliegarse en menos de 2 segundos.',
+        timed:true,
+        timeLimit:3
+      },
+      {
+        title:'Llaves',
+        subtitle: 'Confirmar las llaves grabadas presionando la tecla -Menu-. Seleccionar las llaves que se encuentren grabadas en la TV. El menu debe despliegarse en menos de 2 segundos.',
+        timed:true,
+        timeLimit:3,
+        optionsLabel:'Llaves grabadas en la TV',
+        options:[
+          'MAC',
+          'Widevine',
+          'HDCP1.4',
+          'HDCP2.2',
+          'MGK',
+          'EDV',
+          'RKP',
+          'Playready'
+        ]
+      },
+      {
+        title:'Grabado de numero de serie',
+        subtitle: 'Confirmar que la serial se grabe correctamente dependiendo el metodo seleccionado',
+        optionsLabel:'Metodo utilizado para grabar la serial',
+        options:[
+          'Grabado de serial con IR',
+          'Grabado de serial con computadora',
+        ]
+      },
+      {
+        title:'Ajuste de White Balance',
+        subtitle:'Verificar que la unidad realiza el ajuste de White Balance, utlizando los parametros indicados en la SOP. El ajuste debe terminarse en menos de 12 segundos.',
+        timed:true,
+        timeLimit:13,
+        optionsLabel:'Modelo Fire TV',
+        options:[
+          'Realiza B-inspection junto con el ajuste'
+        ]
+      },
+      {
+        title:'Ajuste de Auto Gamma',
+        subtitle:'Verificar que la unidad realiza el ajuste de Auto Gamma, utlizando los parametros indicados en la SOP. El ajuste debe terminarse en menos de 18 segundos.',
+        timed:true,
+        timeLimit:19,
+        optionsLabel:'Modelo Fire TV',
+        options:[
+          'Realiza B-inspection junto con el ajuste'
+        ]
+      },
+      {
+        title:'Ajuste de Flicker',
+        subtitle:'Realizar ajuste de Flicker manual presionando la tecla -F4- y moviendo con las flechas de izquierda a derecha hasta que deje de parpadear o realizarlo de forma automatica siguiendo los parametros que indica la SOP. El ajuste debe terminarse en menos de 12 segundos.',
+        timed:true,
+        timeLimit:13,
+      },
+      {
+        title:'Ajuste de Demura',
+        subtitle:'Verificar que la unidad realiza el ajuste de Auto Gamma, utlizando los parametros indicados en la SOP. El ajuste debe terminarse en menos de 22 segundos.',
+        timed:true,
+        timeLimit:23,
+      },
+      {
+        title:'Entradas HDMI',
+        subtitle:'Indicar cuantas entradas HDMI contiene la TV. Presionar la tecla -HDMI- y verificar que cada una de las entradas despliega video y audio, ademas seleccione la resolucion utilizada segun lo indique la SOP. El video debe comenzar a reproducirse en menos de 3 segundos.',
+        InputsLabel:'Cantidad de entradas HDMI',
+        hdmiImages:true,
+        timed:true,
+        timeLimit:4,
+        optionsLabel:'Resolucion requerida por la SOP',
+        options:[
+          '3840x2160@60Hz',
+          '1920x1080@60Hz',
+          '3840*2160@≥165Hz'
+        ]
+      },
+      {
+        title:'Video compuesto (AV)',
+        subtitle:'Presionar la tecla -AV- y verificar que la entrada despliega video y audio, con una resolucion de 1920x1080@60Hz. El video debe comenzar a reproducirse en menos de 3 segundos.',
+        timed:true,
+        timeLimit:4,
+      },
+      {
+        title:'Video componente (COM)',
+        subtitle:'Presionar la tecla -COM- y verificar que la entrada despliega video y audio, con una resolucion de 1080i. El video debe comenzar a reproducirse en menos de 3 segundos.',
+        timed:true,
+        timeLimit:4,
+      },
+      {
+        title:'Entradas USB',
+        subtitle:'Indicar cuantas entradas USB contiene la TV. Presionar la tecla -DMP- y verificar que cada una de las entradas despliega video y audio. El video debe comenzar a reproducirse en menos de 5 segundos.',
+        InputsLabel:'Cantidad de entradas USB',
+        hdmiImages:true,
+        timed:true,
+        timeLimit:6,
+      },
+      {
+        title:'Salida de audio digital',
+        subtitle:'Conectar cable optico de la salida de la TV a un dispositivo de audio externo y verificar que el audio se reproduce correctamente en el dispositivo externo.',
+      },
+      {
+        title:'Wifi',
+        subtitle:'Presionar la tecla -F7- y verificar que la TV detecte redes wifi. Las redes deben detectarse en menos de 10 segundos.',
+        timed:true,
+        timeLimit:11,
+      },
+      {
+        title:'Bluetooth',
+        subtitle:'Presionar la tecla -F7- y verificar que la TV detecte dispositivos Bluetooth y se pueda conectar al control remoto por medio de Bluetooth. Los dispositivos deben detectarse en menos de 10 segundos.',
+        timed:true,
+        timeLimit:11,
+      },
+      {
+        title:'Inspeccion de RF',
+        subtitle:'Presionar la tecla -TV- o -F5- y verificar que la TV detecte la señal RF de aire y que despliegue audio y video dependiendo el destino. La señal debe detectarse en menos de 5 segundos.',
+        timed:true,
+        timeLimit:6,
+        optionsLabel:'Canal sintonizado segun el destino',
+        options:[
+          '5.1(Mex,USA,Can)',
+          '28(Col)',
+          '19(Gua,Pan)'
+        ]
+      },
+      {
+        title:'Inspeccion de Señal digital ATSC',
+        subtitle:'Presionar tres veces la tecla -F5- y verificar que la TV detecte la señal RF ATSC 3.0 sintonizando el canal 35.12 y que despliegue audio y video. La señal debe detectarse en menos de 5 segundos.',
+        timed:true,
+        timeLimit:6,
+      },
+      {
+        title:'Inspeccion de IR',
+        subtitle:'Presionar la tecla -Menu- y confirmar la TV responde al control y despliega el menu. La pulsacion debe detectarse en menos de 1 segundo.',
+        timed:true,
+        timeLimit:2,
+      },
+      {
+        title:'Inspeccion de botonera',
+        subtitle:'Presionar el boton de la TV y verificar que despliegue texto indicando su funcionamiento, confirmar que el texto coincida con la SOP. La pulsacion debe detectarse en menos de 2 segundos.',
+        timed:true,
+        timeLimit:2,
+      },
+      {
+        title:'Prueba de golpe',
+        subtitle:'Con el uso del jig, realizar tres golpes en la parte central trasera de la TV, confirmar que no aparezca distorsion de audio o video despues de la prueba.',
+      },
+      {
+        title:'Inicializado',
+        subtitle:'Presionar la tecla -OK- y confirmar que la pantalla cambia a verde con la leyenda -OK-. La TV no debe tardar mas de 10 segundos en inicializar.',
+        timed:true,
+        timeLimit:10,
+      },
+      {
+        title:'Desinicializado',
+        subtitle:'Regresar al modo manufactura y confirmar que la TV mantenga las llaves grabadas despues de inicializar',
+      }
+    ];
+
+        const otherItems=[
+      {
+        title:'Entrada DP (Generador)',
+        subtitle:'Seleccionar la entrada -DP- y verificar que la entrada despliega video y audio correctamente, con una resolucion de 3840x2160@30Hz. El video debe comenzar a reproducirse en menos de 3 segundos.',
+        timed:true,
+        timeLimit:4,
+      },
+      {
+        title:'Entrada DP (USB)',
+        subtitle:'Presionar la tecla -DMP- y seleccionar un archivo multimedia para confirmar que la entrada despliega video y audio correctamente. El video debe comenzar a reproducirse en menos de 3 segundos.',
+        timed:true,
+        timeLimit:4,
+      },
+      {
+        title:'HSR',
+        subtitle:'Presionar la tecla -3D+0- y confirmar que al desplegar el patron no aparezca distorsion o alguna otra anormalidad.',
+      },
+      {
+        title:'Mic test',
+        subtitle:'Confirmar que en el menu aparezca el estado del MIC como -OK- y que el switch del microfono funciona',
+      },
+      {
+        title:'Local dimming',
+        subtitle:'Presionar la tecla -Logo+Screen- y confirmar que durante la prueba no aparezcan areas o puntos negro ni areas completamente iluminadas o toda la pantalla iluminada',
+      },
+      {
+        title:'Salida de audio ARC',
+        subtitle:'Conectar cable HDMI de la salida de la TV a un dispositivo de audio externo y verificar que el audio se reproduce correctamente en el dispositivo externo.',
+      },
+      {
+        title:'Sensor de luz',
+        subtitle:'Presionar la tecla -PC- y verificar que el sensor este detectando luz, cubrir el sensor y verificar que no detecta luz.',
+      },
+      {
+        title:'LAN',
+        subtitle:'Presionar la tecla -IP- y verificar que la TV esta detectando el IP.',
+      },
+      {
+        title:'LED indicador',
+        subtitle:'Confirmar que el LED se encuentra encendido.',
+      },
+      {
+        title:'Muteo de audio',
+        subtitle:'Presionar la tecla -Mute- y verificar que la TV esta en silencio.',
+      },
+      {
+        title:'Balance de audio',
+        subtitle:'Presionar la tecla -Logo+BAL- y verificar que todas las bocinas funcionan de forma correcta escuchando cada una de ellas, no debera escuchar distorsion o ruido.',
+        optionsLabel:'Bocinas verificadas',
+        options:[
+          'Left',
+          'Right',
+          'Sky right',
+          'Sky left',
+          'Surround right',
+          'Surround left',
+          'Subwoofer right',
+          'Subwoofer left',
+          'Main left',
+          'Main right',
+          'Mid',
+        ]
+      },
+    ];
+
+    const mecanicalItems=[
+      {
+        title:'Stand base',
+        subtitle:'Colocar los stand base a la TV y verificar que la indicacion cumple con las especificaciones, ademas la TV no debe presentar anomalias causadas por el ensamble de las bases.',
+      },
+      {
+        title:'Dimensiones de la caja',
+        subtitle:'Medir la caja y verificar que cumple con las especificaciones indicadas en la caja.',
+      },
+      {
+        title:'Impresion de la caja',
+        subtitle:'Confirmar que las impresiones de la caja coinciden con el dibujo descargado del PLM.',
+      },
+      {
+        title:'Cushions',
+        subtitle:'Confirmar que los cushions coincidan con los dibujos y las dimensiones.',
+      },
+      {
+        title:'Bolsa',
+        subtitle:'Confirmar la impresion y dimension de la bolsa.',
+      },
+      {
+        title:'Nameplate',
+        subtitle:'Confirmar que la etiqueta fisica coincide con el dibujo del PLM.',
+      },
+      {
+        title:'Etiqueta Energy',
+        subtitle:'Confirmar que la etiqueta fisica coincide con el dibujo del PLM.',
+      },
+      {
+        title:'Etiqueta NOM',
+        subtitle:'Confirmar que la etiqueta fisica coincide con el dibujo del KOA.',
+      },
+      {
+        title:'Otras etiquetas de garantia',
+        subtitle:'Confirmar que la etiqueta fisica coincide con el dibujo del PLM.',
+      },
+      {
+        title:'Tape en caja',
+        subtitle:'Confirmar que la maquina coloca el tape sin daña la caja, verificar la medida del tape y la posicion segun la SOP.',
+      },
+      {
+        title:'Ensamble de empaque',
+        subtitle:'Confirmar que no exista dificultad al ensamblar todos los cushions o que exista algun problema generado con el ensamble de empaque',
+      },
+      {
+        title:'Tornillos',
+        subtitle:'Confirmar que los tornillos coincidan con las especificaciones',
+      },
+      {
+        title:'Torque',
+        subtitle:'Configurar los torques a las especificaciones mencionadas en la SOP y verificar que al atornillar no se dañen las partes metalicas o plasticas',
+      },
+    ];
+
+    const assemblyItems=[
+      {
+        title:'Conexion de cables',
+        subtitle:'Validar que la posicion de los cables coincida con la SOP en ingles y la SOP de HIMEX, verificar que no sufran riesgo de ser dañados',
+      },
+      {
+        title:'Posicion de los tapes',
+        subtitle:'Validar que la posicion de los tapes coincida con la SOP en ingles y la SOP de HIMEX, verificar que no sufran riesgo de ser dañados',
+      },
+      {
+        title:'Jigs para colocar himeron',
+        subtitle:'Confirmar que el numero de parte de los jigs coincida con la SOP en ingles y SOP de HIMEX. Verificar que el himeron se pega correctamente con los jigs usados',
+      },
+      {
+        title:'Validacion de P300',
+        subtitle:'Confirmar que los valores de la P300 coincidan con la SOP en ingles y SOP de HIMEX. Verificar que los LEDs encienden correctamente',
+        optionsLabel:'Encendido de LEDs con P300',
+        options:[
+          'Las LEDs encienden correctamente con la configuracion indicada en la SOP',
+        ]
+      },
+      {
+        title:'Tape conductivo',
+        subtitle:'Validar que la posicion de los tapes coincida con la SOP en ingles y la SOP de HIMEX, verificar que no sufran riesgo de ser dañados',
+      },
+      {
+        title:'Cantidad de tornillos',
+        subtitle:'Confirmar que la cantidad de tornillos fisicos a usar coincida con la SOP en ingles, SOP de HIMEX y el BOM',
+      },
+      {
+        title:'Transporte a Finish Good',
+        subtitle:'Confirmar que las unidades son enviadas a Finish Good sin problemas y son paletizadas correctamente ',
+      },
+    ];
+
+    const samples=[];
+    const form=document.getElementById('npiForm');
+
+    const exportBtn=document.getElementById('exportBtn');
+
+    const saveDraftBtn=document.getElementById('saveDraftBtn');
+    const testModeBtn=document.getElementById('testModeBtn');
+    const generatedReportsTable=document.getElementById('generatedReportsTable');
+    const planLookupStatus=document.getElementById('planLookupStatus');
+    let generatedReports=[];
+    let productionPlanRows=[];
+    let productionPlanRequest=0;
+    let productionPlanNotice='';
+    let activeReportId='';
+    let activeReportVersion=0;
+    let editingSampleIndex=-1;
+    let dataServicePromise=null;
+    let entrySessionAuthenticated=false;
+    let entrySessionSkipped=false;
+    let entrySessionPromptPromise=null;
+    let testMode=false;
+    const ENTRY_SESSION_PASSWORD_KEY='aoiEntryPassword';
+
+    function escapeHtml(value){
+      return String(value ?? '').replace(/[&<>"']/g,character=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[character]));
+    }
+
+    function normalizeLookup(value){
+      return String(value ?? '').normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/\s+/g,' ').trim().toLowerCase();
+    }
+
+    function setPlanStatus(message,error=false){
+      planLookupStatus.textContent=message;
+      planLookupStatus.className=`text-xs mt-1 ${error?'text-red-700':'text-blue-800'}`;
+    }
+
+    function showAnnexTab(tab){
+      const captureActive=tab==='capture';
+      saveDraftBtn.hidden=!captureActive;
+      exportBtn.hidden=!captureActive;
+      document.getElementById('captureTabPanel')?.classList.toggle('hidden',!captureActive);
+      document.getElementById('generatedTabPanel')?.classList.toggle('hidden',captureActive);
+      const captureBtn=document.getElementById('captureTabBtn');
+      const generatedBtn=document.getElementById('generatedTabBtn');
+      const base='annex-tab w-full text-left border py-2 px-3 rounded-md text-sm font-bold';
+      const active='bg-blue-600 text-white border-blue-600';
+      const inactive='bg-white text-gray-700 border-gray-300 hover:bg-gray-100';
+      if(captureBtn)captureBtn.className=`${base} ${captureActive?active:inactive}`;
+      if(generatedBtn)generatedBtn.className=`${base} ${captureActive?inactive:active}`;
+      if(tab==='generated')loadGeneratedReports();
+    }
+
+    function updateChecklistAccordionLabels(){
+      document.querySelectorAll('.checklist-accordion').forEach(section=>{
+        const icon=section.querySelector('.accordion-icon');
+        if(icon)icon.textContent=section.open ? 'Cerrar' : 'Abrir';
+      });
+    }
+
+    function initChecklistAccordions(){
+      document.querySelectorAll('.checklist-accordion').forEach(section=>{
+        section.querySelector('summary').addEventListener('click',event=>{
+          event.preventDefault();
+          const summary=event.currentTarget;
+          const headerPosition=()=>{
+            let top=summary.getBoundingClientRect().top;
+            let view=window;
+            while(view!==view.parent){
+              top+=view.frameElement.getBoundingClientRect().top;
+              view=view.parent;
+            }
+            return {top,view};
+          };
+          const before=headerPosition();
+          const opening=!section.open;
+          document.querySelectorAll('.checklist-accordion[open]').forEach(openSection=>{openSection.open=false;});
+          section.open=opening;
+          updateChecklistAccordionLabels();
+          reportEmbeddedHeight();
+          // Let both containing frames resize before restoring the clicked header.
+          requestAnimationFrame(()=>requestAnimationFrame(()=>{
+            const after=headerPosition();
+            after.view.scrollBy({top:after.top-before.top,behavior:'instant'});
+          }));
+        });
+        section.addEventListener('toggle',()=>{
+          if(section.open){
+            document.querySelectorAll('.checklist-accordion[open]').forEach(openSection=>{
+              if(openSection!==section)openSection.open=false;
+            });
+          }
+          updateChecklistAccordionLabels();
+        });
+      });
+      updateChecklistAccordionLabels();
+    }
+
+    async function getDataService(){
+      if(!dataServicePromise){
+        dataServicePromise=import('../formatos/js/database.js').then(({createDataService})=>createDataService());
+      }
+      return dataServicePromise;
+    }
+
+    async function loadProductionPlanRows(){
+      const {loadErProductionPlan}=await import('./production-plan.js');
+      return loadErProductionPlan();
+    }
+
+    function populatePlanOptions(){
+      const rollingOptions=document.getElementById('rollingOptions');
+      const modelOptions=document.getElementById('modelOptions');
+      const rollingMap=new Map();
+      const modelMap=new Map();
+      productionPlanRows.forEach(record=>{
+        const rolling=String(record.rolling||record.orderNo||'').trim();
+        const model=String(record.internalModel||'').trim();
+        if(rolling&&!rollingMap.has(rolling))rollingMap.set(rolling,record);
+        if(model&&!modelMap.has(normalizeLookup(model)))modelMap.set(normalizeLookup(model),record);
+      });
+      rollingOptions.innerHTML=[...rollingMap].map(([rolling,record])=>`<option value="${escapeHtml(rolling)}" label="${escapeHtml([record.internalModel,record.customerModel].filter(Boolean).join(' | '))}"></option>`).join('');
+      modelOptions.innerHTML=[...modelMap.values()].map(record=>`<option value="${escapeHtml(record.internalModel||'')}" label="${escapeHtml([record.customerModel,record.rolling||record.orderNo].filter(Boolean).join(' | '))}"></option>`).join('');
+      setPlanStatus(`${productionPlanNotice} ${productionPlanRows.length.toLocaleString()} registros del Production Plan listos. Escribe o selecciona un Rolling para autollenar.`.trim());
+    }
+
+    function findPlanRecord(){
+      const rolling=normalizeLookup(document.getElementById('rollingNumber').value);
+      const model=normalizeLookup(document.getElementById('modelName').value);
+      if(rolling){
+        const match=productionPlanRows.find(record=>normalizeLookup(record.rolling||record.orderNo)===rolling);
+        if(match)return match;
+      }
+      if(model){
+        const match=productionPlanRows.find(record=>normalizeLookup(record.internalModel)===model);
+        if(match)return match;
+      }
+      return null;
+    }
+
+    function savedPlanSelection(){
+      try{
+        const saved=JSON.parse(localStorage.getItem('npi_selected_production_record_v1')||'null');
+        return saved?.record || null;
+      }catch{
+        return null;
+      }
+    }
+
+    function findSavedPlanRecord(){
+      const saved=savedPlanSelection();
+      if(!saved)return null;
+      const savedId=String(saved.id||'').trim();
+      const savedRolling=normalizeLookup(saved.rolling||saved.orderNo);
+      const savedModel=normalizeLookup(saved.internalModel);
+      return productionPlanRows.find(record=>
+        (savedId&&String(record.id||'').trim()===savedId) ||
+        (savedRolling&&normalizeLookup(record.rolling||record.orderNo)===savedRolling) ||
+        (savedModel&&normalizeLookup(record.internalModel)===savedModel)
+      ) || saved;
+    }
+
+    function applyPlanRecord(record){
+      if(!record)return false;
+      document.getElementById('modelName').value=record.internalModel||'';
+      document.getElementById('rollingNumber').value=record.rolling||record.orderNo||'';
+      document.getElementById('customerModel').value=record.customerModel||'';
+      document.getElementById('trialRunLine').value=record.line||'';
+      document.getElementById('materialType').value=record.materialType||'';
+      document.getElementById('market').value=record.market||'';
+      if(record.productionDate)document.getElementById('trialDate').value=String(record.productionDate).slice(0,10);
+      setPlanStatus(`${productionPlanNotice} Datos cargados: ${record.rolling||record.orderNo||''} - ${record.internalModel||''}`.trim());
+      return true;
+    }
+
+    async function refreshPlanLookup(){
+      const request=++productionPlanRequest;
+      setPlanStatus('Cargando Production Plan...');
+      try{
+        const result=await loadProductionPlanRows();
+        if(request!==productionPlanRequest)return;
+        productionPlanRows=result.rows;
+        productionPlanNotice=result.notice;
+        populatePlanOptions();
+        applyPlanRecord(findPlanRecord() || findSavedPlanRecord());
+      }catch(error){
+        if(request!==productionPlanRequest)return;
+        productionPlanRows=[];
+        setPlanStatus(error.message||'No se pudo cargar el Production Plan.',true);
+      }
+    }
+
+   function calculateTimedResult(status,timeValue,limitSeconds=2){
+      if(status==='NA')return 'N/A';
+      if(status==='NG')return 'NG';
+      const time=Number(timeValue);
+      const limit=Number(limitSeconds);
+      if(!Number.isFinite(time))return '';
+      return time < limit ? 'OK' : 'NG';
+    }
+
+    function updateTimedResult(itemId){
+      const status=document.getElementById(`${itemId}_status`)?.value;
+      const timeInput=document.getElementById(`${itemId}_time`);
+      const time=timeInput?.value;
+      const limit=timeInput?.dataset.timeLimit || 2;
+      const result=document.getElementById(`${itemId}_result`);
+      if(result)result.value=calculateTimedResult(status,time,limit);
+    }
+
+    function togglePhotoRequirement(itemId){
+      const status=document.getElementById(`${itemId}_status`).value;
+      const photoInput=document.getElementById(`${itemId}_photo`);
+      const photoContainer=document.getElementById(`${itemId}_photoContainer`);
+      const timeContainer=document.getElementById(`${itemId}_timeContainer`);
+      const optionsContainer=document.getElementById(`${itemId}_options`);
+      const hdmiContainer=document.getElementById(`${itemId}_hdmiContainer`);
+      const requiresDetails=status!=='NA';
+
+      if(photoContainer)photoContainer.classList.toggle('hidden',!requiresDetails);
+      if(photoInput)photoInput.required=requiresDetails&&!testMode;
+
+      if(timeContainer)timeContainer.classList.toggle('hidden',!requiresDetails);
+      if(optionsContainer)optionsContainer.classList.toggle('hidden',!requiresDetails);
+      if(hdmiContainer)hdmiContainer.classList.toggle('hidden',!requiresDetails);
+
+      if(!requiresDetails){
+        photoContainer?.querySelectorAll('input[type="file"]').forEach(input=>{
+          input.value='';
+          const photoPreview=document.getElementById(`${input.id}_preview`);
+          photoPreview?.classList.add('hidden');
+          if(photoPreview)photoPreview.innerHTML='';
+        });
+        photoContainer?.querySelectorAll('[data-saved-photo-preview]').forEach(preview=>preview.remove());
+        const timeInput=document.getElementById(`${itemId}_time`);
+        const resultInput=document.getElementById(`${itemId}_result`);
+        if(timeInput)timeInput.value='';
+        if(resultInput)resultInput.value='N/A';
+        optionsContainer?.querySelectorAll('input[type="checkbox"]').forEach(input=>input.checked=false);
+        const hdmiCount=document.getElementById(`${itemId}_hdmiCount`);
+        const hdmiImages=document.getElementById(`${itemId}_hdmiImages`);
+        if(hdmiCount)hdmiCount.value='';
+        if(hdmiImages)hdmiImages.innerHTML='';
+      }
+
+      updateTimedResult(itemId);
+    }
+
+    function buildHdmiInputs(itemId){
+      const countInput=document.getElementById(`${itemId}_hdmiCount`);
+      const container=document.getElementById(`${itemId}_hdmiImages`);
+      const status=document.getElementById(`${itemId}_status`)?.value;
+      const count=Number(countInput?.value);
+      const inputName=countInput?.dataset.inputName || 'HDMI';
+      if(!container)return;
+      if(status==='NA'||!Number.isFinite(count)||count<=0){
+        container.innerHTML='';
+        return;
+      }
+      container.innerHTML=Array.from({length:Math.min(count,10)},(_,index)=>`
+        <div class="block text-xs font-semibold text-gray-600">
+          Fotografia ${escapeHtml(inputName)} ${index+1}
+          ${photoInputHtml(`${itemId}_hdmi_${index}`,!testMode)}
+        </div>
+      `).join('');
+      bindPhotoPreviewInputs(container);
+    }
+
+    function buildChecklist(containerId,items,prefix){
+      const container=document.getElementById(containerId);
+      container.innerHTML=items.map((item,index)=>{
+        const itemId=`${prefix}_${index}`;
+        return `
+          <div class="bg-white p-3 rounded border border-gray-200 shadow-sm space-y-2">
+            <div class="flex justify-between items-center gap-3">
+              <label class="text-sm font-medium text-gray-700 pr-2">
+                <span class="block">${escapeHtml(item.title)}</span>
+                ${item.subtitle ? `<span class="block text-xs font-normal text-gray-500 mt-1 leading-snug">${escapeHtml(item.subtitle)}</span>` : ''}
+              </label>
+              <select id="${itemId}_status" onchange="togglePhotoRequirement('${itemId}')" class="border rounded p-1 text-sm bg-gray-50 font-bold">
+                <option value="OK">OK</option>
+                <option value="NG">NG</option>
+                <option value="NA">N/A</option>
+                <option value="Pendiente" selected>Pendiente</option>
+              </select>
+            </div>
+            ${item.timed ? `
+              <div id="${itemId}_timeContainer" class="grid grid-cols-2 gap-2">
+                <label class="block text-xs font-semibold text-gray-600">Tiempo (segundos)
+                   <input type="number" id="${itemId}_time" min="0" step="0.01" data-time-limit="${item.timeLimit || 2}" oninput="updateTimedResult('${itemId}')" class="mt-1 border rounded p-1 text-sm w-full">
+                </label>
+                <label class="block text-xs font-semibold text-gray-600">Resultado
+                  <input type="text" id="${itemId}_result" readonly tabindex="-1" class="mt-1 border rounded p-1 text-sm w-full bg-gray-100 font-bold text-center">
+                </label>
+              </div>
+            ` : ''}
+                       ${item.options ? `
+              <fieldset id="${itemId}_options" class="border rounded p-2">
+                <legend class="px-1 text-xs font-semibold text-gray-600">${escapeHtml(item.optionsLabel || 'Opciones verificadas')}</legend>
+                <div class="grid grid-cols-2 gap-2 mt-1">
+                  ${item.options.map(option=>`
+                    <label class="flex items-center gap-2 text-xs font-semibold text-gray-600">
+                      <input type="checkbox" value="${escapeHtml(option)}" class="w-auto min-h-0">
+                      <span>${escapeHtml(option)}</span>
+                    </label>
+                  `).join('')}
+                </div>
+              </fieldset>
+            ` : ''}
+                        ${item.hdmiImages ? `
+              <div id="${itemId}_hdmiContainer" class="border rounded p-2 space-y-2">
+                <label class="block text-xs font-semibold text-gray-600">${escapeHtml(item.InputsLabel || 'Entradas verificadas')}
+                  <input type="number" id="${itemId}_hdmiCount" data-input-name="${escapeHtml(item.inputName || (item.title.includes('USB') ? 'USB' : 'HDMI'))}" min="0" max="10" step="1" oninput="buildHdmiInputs('${itemId}')" class="mt-1 border rounded p-1 text-sm w-full">
+                </label>
+                <div id="${itemId}_hdmiImages" class="grid grid-cols-1 gap-2"></div>
+              </div>
+            ` : ''}
+            ${item.hdmiImages ? '' : `
+              <div id="${itemId}_photoContainer" class="pt-2 border-t border-gray-100">
+                <div class="block text-xs font-semibold text-gray-600 mb-1">Fotografia del punto (Obligatoria):</div>
+                ${photoInputHtml(`${itemId}_photo`,!testMode)}
+              </div>
+            `}
+          </div>
+          `;
+      }).join('');
+      bindPhotoPreviewInputs(container);
+    }
+
+    function readFileAsDataUrl(file){
+      return new Promise(resolve=>{
+        if(!file){resolve('');return;}
+        const reader=new FileReader();
+        reader.onload=event=>resolve(event.target.result);
+        reader.onerror=()=>resolve('');
+        reader.readAsDataURL(file);
+      });
+    }
+
+    function photoPreviewHtml(id){
+      return `<div id="${id}_preview" class="annex-photo-preview hidden" aria-live="polite"></div>`;
+    }
+
+    function photoInputHtml(id,required=false){
+      return `<div class="annex-photo-input-list" data-photo-input-list="${id}">
+        <div class="annex-photo-input-row">
+          <input type="file" id="${id}" data-photo-group="${id}" data-photo-primary="true" data-photo-required="${required}" accept="image/*" capture="environment" ${required?'required':''} class="text-xs text-gray-600 w-full">
+          <button type="button" class="annex-add-photo" data-add-photo aria-label="Agregar otra imagen" title="Agregar otra imagen">+</button>
+        </div>
+        ${photoPreviewHtml(id)}
+      </div>`;
+    }
+
+    async function previewSource(evidence){
+      if(!evidence)return '';
+      if(evidence.photoData){
+        return String(evidence.photoData).startsWith('data:') ? evidence.photoData : `data:${evidence.photoMimeType||'image/jpeg'};base64,${evidence.photoData}`;
+      }
+      if(evidence.dataUrl)return evidence.dataUrl;
+      if(evidence.photoFileId){
+        const result=await fetch(`/api/files/${encodeURIComponent(evidence.photoFileId)}/url`).then(response=>response.ok?response.json():null).catch(()=>null);
+        return result?.url||'';
+      }
+      return '';
+    }
+
+    function openPhotoViewer(thumbnail){
+      let host=window;
+      try{
+        while(host.parent!==host && host.parent.document.body)host=host.parent;
+      }catch{/* Use the highest accessible frame. */}
+      const doc=host.document;
+      const dialog=doc.createElement('dialog');
+      const photo=thumbnail.querySelector('img');
+      dialog.setAttribute('aria-label',photo.alt);
+      dialog.style.cssText='position:fixed;inset:0;margin:auto;width:fit-content;max-width:95vw;max-height:95vh;padding:12px;border:0;border-radius:10px;background:#fff;color:#172433';
+      const close=doc.createElement('button');
+      close.type='button';
+      close.textContent='Cerrar';
+      close.style.cssText='display:block;margin:0 0 8px auto;padding:6px 12px;cursor:pointer';
+      const image=doc.createElement('img');
+      image.src=photo.currentSrc||photo.src;
+      image.alt=photo.alt;
+      image.style.cssText='display:block;width:auto;height:auto;max-width:88vw;max-height:78vh;object-fit:contain';
+      close.addEventListener('click',()=>dialog.close());
+      dialog.addEventListener('close',()=>{
+        dialog.remove();
+        thumbnail.focus({preventScroll:true});
+      },{once:true});
+      dialog.append(close,image);
+      doc.body.append(dialog);
+      dialog.showModal();
+    }
+
+    async function renderPhotoPreview(previewId,evidence,label='Fotografia cargada',onRemove){
+      const box=document.getElementById(previewId);
+      if(!box)return;
+      if(!evidence?.hasPhoto&&!evidence?.photoData&&!evidence?.photoFileId&&!evidence?.dataUrl){
+        box.classList.add('hidden');
+        box.innerHTML='';
+        return;
+      }
+      box.classList.remove('hidden');
+      box.innerHTML='<span>Cargando vista previa...</span>';
+      const source=await previewSource(evidence);
+      const name=evidence.photoName||evidence.originalPhotoName||label;
+      box.innerHTML=source
+        ? `<button type="button" class="annex-enlarge-photo" aria-label="Ampliar ${escapeHtml(name)}"><img src="${escapeHtml(source)}" alt="${escapeHtml(name)}"></button><span><strong>${escapeHtml(name)}</strong>${evidence.photoFileId?'Guardada en R2':'Lista para guardar'}</span>`
+        : `<span><strong>${escapeHtml(name)}</strong>No se pudo cargar la vista previa, pero la evidencia esta registrada.</span>`;
+      const thumbnail=box.querySelector('.annex-enlarge-photo');
+      thumbnail?.addEventListener('click',()=>openPhotoViewer(thumbnail));
+      if(onRemove){
+        const removeButton=document.createElement('button');
+        removeButton.type='button';
+        removeButton.className='annex-remove-photo';
+        removeButton.textContent='Eliminar';
+        removeButton.setAttribute('aria-label',`Eliminar ${name}`);
+        removeButton.addEventListener('click',onRemove);
+        box.append(removeButton);
+      }
+    }
+
+    function bindPhotoPreviewInputs(root=document){
+      root.querySelectorAll('input[type="file"][accept*="image"]').forEach(input=>{
+        if(input.dataset.previewBound)return;
+        input.dataset.previewBound='1';
+        input.addEventListener('change',async ()=>{
+          const file=input.files?.[0];
+          const previewId=`${input.id}_preview`;
+          if(!file){await renderPhotoPreview(previewId,null);return;}
+          await renderPhotoPreview(previewId,{hasPhoto:true,photoName:file.name,photoData:await readFileAsDataUrl(file)},file.name,()=>{
+            input.value='';
+            const row=input.closest('.annex-photo-input-row');
+            if(input.dataset.photoPrimary!=='true')row?.remove();
+            const preview=document.getElementById(previewId);
+            preview?.classList.add('hidden');
+            if(preview)preview.innerHTML='';
+          });
+        });
+      });
+      root.querySelectorAll('[data-add-photo]').forEach(button=>{
+        if(button.dataset.addPhotoBound)return;
+        button.dataset.addPhotoBound='1';
+        button.addEventListener('click',()=>{
+          const list=button.closest('[data-photo-input-list]');
+          if(!list)return;
+          const baseId=list.dataset.photoInputList;
+          const extraIndex=list.querySelectorAll('input[type="file"]').length;
+          const inputId=`${baseId}_extra_${extraIndex}`;
+          const row=document.createElement('div');
+          row.className='annex-photo-input-row';
+          row.innerHTML=`<input type="file" id="${inputId}" data-photo-group="${baseId}" data-photo-required="false" accept="image/*" capture="environment" class="text-xs text-gray-600 w-full">
+            <button type="button" class="annex-add-photo" data-add-photo aria-label="Agregar otra imagen" title="Agregar otra imagen">+</button>`;
+          list.insertBefore(row,list.querySelector('[data-saved-photo-preview]')||null);
+          row.insertAdjacentHTML('afterend',photoPreviewHtml(inputId));
+          bindPhotoPreviewInputs(list);
+          row.querySelector('input[type="file"]').click();
+        });
+      });
+    }
+
+    function renderSavedAdditionalPhotos(groupId,photos=[],label='Fotografia cargada'){
+      const input=document.getElementById(groupId);
+      const list=input?.closest('[data-photo-input-list]');
+      if(!list)return;
+      list.querySelectorAll('[data-saved-photo-preview]').forEach(preview=>preview.remove());
+      photos.forEach((photo,index)=>{
+        if(!(photo?.hasPhoto||photo?.photoData||photo?.photoFileId||photo?.dataUrl))return;
+        const preview=document.createElement('div');
+        preview.id=`${groupId}_saved_${index}`;
+        preview.className='annex-photo-preview';
+        preview.dataset.savedPhotoPreview='true';
+        preview.dataset.savedPhotoIndex=String(index);
+        list.append(preview);
+        renderPhotoPreview(preview.id,photo,`${label} ${index+2}`,()=>{
+          const removed=new Set(readRemovedPhotoIndexes(list));
+          removed.add(index);
+          list.dataset.removedSavedPhotos=[...removed].join(',');
+          preview.remove();
+        });
+      });
+    }
+
+    function readRemovedPhotoIndexes(list){
+      return (list?.dataset.removedSavedPhotos||'').split(',').filter(value=>value!=='').map(Number).filter(Number.isInteger);
+    }
+
+    function normalizeEvidenceLine(value){
+      const match=String(value||'').trim().toUpperCase().match(/^(?:MA|L)\s*0?(\d{1,2})$/);
+      if(!match)return 'L1';
+      const line=Number(match[1]);
+      return line>=1&&line<=14 ? `L${line}` : 'L1';
+    }
+
+    async function loginEntrySession(password,{silent=false}={}){
+      const response=await fetch('/api/auth/login',{
+        method:'POST',
+        credentials:'same-origin',
+        headers:{'Content-Type':'application/json'},
+        body:JSON.stringify({password})
+      });
+      const result=await response.json().catch(()=>({ok:false,message:'Respuesta invalida'}));
+      if(!response.ok||!result.ok){
+        sessionStorage.removeItem(ENTRY_SESSION_PASSWORD_KEY);
+        if(!silent)alert('Contrasena incorrecta. Las fotos se guardaran comprimidas dentro del avance.');
+        return false;
+      }
+      entrySessionAuthenticated=true;
+      sessionStorage.setItem(ENTRY_SESSION_PASSWORD_KEY,password);
+      return true;
+    }
+
+    async function hasEntrySession(){
+      if(entrySessionAuthenticated)return true;
+      if(entrySessionSkipped)return false;
+      try{
+        const status=await fetch('/api/auth/status',{cache:'no-store',credentials:'same-origin'}).then(response=>response.json());
+        entrySessionAuthenticated=!!status.authenticated;
+        if(entrySessionAuthenticated)return true;
+      }catch(_){}
+      const savedPassword=sessionStorage.getItem(ENTRY_SESSION_PASSWORD_KEY);
+      if(savedPassword)return loginEntrySession(savedPassword,{silent:true});
+      return false;
+    }
+
+    async function ensureEntrySession(){
+      if(location.protocol==='file:')return false;
+      if(await hasEntrySession())return true;
+      if(entrySessionPromptPromise)return entrySessionPromptPromise;
+      entrySessionPromptPromise=(async ()=>{
+        const password=prompt('Ingresa la contrasena para guardar evidencias en R2:')||'';
+        if(!password){
+          entrySessionSkipped=true;
+          return false;
+        }
+        const authenticated=await loginEntrySession(password);
+        if(!authenticated)entrySessionSkipped=true;
+        return authenticated;
+      })();
+      try{
+        return await entrySessionPromptPromise;
+      }finally{
+        entrySessionPromptPromise=null;
+      }
+    }
+
+    function compressImageToPayload(file,maxSize=1600,quality=0.78){
+      return new Promise((resolve,reject)=>{
+        if(!file){resolve(null);return;}
+        const reader=new FileReader();
+        reader.onload=()=>{
+          const image=new Image();
+          image.onload=()=>{
+            let {width,height}=image;
+            if(width>height&&width>maxSize){
+              height=Math.round(height*maxSize/width);
+              width=maxSize;
+            }else if(height>maxSize){
+              width=Math.round(width*maxSize/height);
+              height=maxSize;
+            }
+            const canvas=document.createElement('canvas');
+            canvas.width=width;
+            canvas.height=height;
+            const context=canvas.getContext('2d');
+            context.drawImage(image,0,0,width,height);
+            const dataUrl=canvas.toDataURL('image/jpeg',quality);
+            resolve({
+              name:file.name.replace(/\.[^.]+$/,'')+'.jpg',
+              mimeType:'image/jpeg',
+              data:dataUrl.split(',')[1],
+              dataUrl
+            });
+          };
+          image.onerror=reject;
+          image.src=reader.result;
+        };
+        reader.onerror=reject;
+        reader.readAsDataURL(file);
+      });
+    }
+
+    async function captureImageEvidence(file,{recordId,line,fileCategory}){
+      if(!file)return {hasPhoto:false,photoName:'',photoData:''};
+      let compressed=null;
+      try{
+        compressed=await compressImageToPayload(file);
+        if(!await ensureEntrySession())throw new Error('Sesion R2 no disponible');
+        const fileSize=Math.ceil((compressed.data.length*3)/4);
+        const response=await fetch('/api/files/upload',{
+          method:'POST',
+          credentials:'same-origin',
+          headers:{'Content-Type':'application/json'},
+          body:JSON.stringify({
+            related_record_id:recordId,
+            related_record_type:'annex1_sample',
+            record_id:recordId,
+            line,
+            file_category:fileCategory,
+            original_name:compressed.name,
+            mime_type:compressed.mimeType,
+            file_size:fileSize,
+            data:compressed.data,
+            uploaded_by:'Annex 1'
+          })
+        });
+        const result=await response.json().catch(()=>({ok:false,message:'Respuesta invalida'}));
+        if(!response.ok||!result.ok)throw new Error(result.message||`HTTP ${response.status}`);
+        return {
+          hasPhoto:true,
+          photoName:compressed.name,
+          photoData:'',
+          photoStorage:'r2',
+          photoFileId:result.file?.id||'',
+          photoObjectKey:result.file?.object_key||'',
+          photoBucket:result.file?.bucket||'',
+          photoMimeType:compressed.mimeType,
+          photoSize:fileSize,
+          originalPhotoName:file.name
+        };
+      }catch(error){
+        console.warn('No se pudo subir evidencia a R2; se conservara inline para no perder la captura:',error);
+        return {
+          hasPhoto:true,
+          photoName:compressed?.name || file.name,
+          photoData:compressed?.dataUrl || await readFileAsDataUrl(file),
+          photoStorage:'inline-fallback'
+        };
+      }
+    }
+
+    async function collectChecklist(items,prefix,group,evidenceRecordId,evidenceLine){
+      return Promise.all(items.map(async (item,index)=>{
+        const itemId=`${prefix}_${index}`;
+        const status=document.getElementById(`${itemId}_status`).value;
+        const photoInputs=[...document.querySelectorAll(`input[data-photo-group="${itemId}_photo"]`)];
+        const photoFiles=photoInputs.map(input=>input.files?.[0]||null);
+        const photoList=photoInputs[0]?.closest('[data-photo-input-list]');
+        const timeInput=document.getElementById(`${itemId}_time`);
+        const resultInput=document.getElementById(`${itemId}_result`);
+        const optionsInput=document.getElementById(`${itemId}_options`);
+        const selectedOptions=optionsInput ? [...optionsInput.querySelectorAll('input[type="checkbox"]:checked')].map(option=>option.value) : [];
+        const hdmiCount=document.getElementById(`${itemId}_hdmiCount`)?.value || '';
+        const inputName=document.getElementById(`${itemId}_hdmiCount`)?.dataset.inputName || 'HDMI';
+        const hdmiInputs=[...document.querySelectorAll(`#${itemId}_hdmiImages input[data-photo-primary="true"]`)];
+        const hdmiImages=await Promise.all(hdmiInputs.map(async (input,hdmiIndex)=>{
+          const portInputs=[...document.querySelectorAll(`input[data-photo-group="${input.dataset.photoGroup}"]`)];
+          const files=portInputs.map(portInput=>portInput.files?.[0]||null);
+          const evidence=await Promise.all(files.slice(1).filter(Boolean).map(async photo=>({
+            hasPhoto:true,photoName:photo.name,photoData:await readFileAsDataUrl(photo)
+          })));
+          const primary=files[0];
+          return {
+            port:`${inputName} ${hdmiIndex+1}`,
+            ...(primary?{hasPhoto:true,photoName:primary.name,photoData:await readFileAsDataUrl(primary)}:{hasPhoto:false,photoName:'',photoData:''}),
+            additionalPhotos:evidence,
+            removeSavedPhoto:input.dataset.removeSavedPhoto==='true',
+            additionalPhotosRemoved:readRemovedPhotoIndexes(input.closest('[data-photo-input-list]'))
+          };
+        }));
+        const additionalPhotos=await Promise.all(photoFiles.slice(1).filter(Boolean).map(async file=>({
+          hasPhoto:true,photoName:file.name,photoData:await readFileAsDataUrl(file)
+        })));
+        const photoEvidence=photoFiles[0]
+          ? {hasPhoto:true,photoName:photoFiles[0].name,photoData:await readFileAsDataUrl(photoFiles[0]),additionalPhotos}
+          : {hasPhoto:false,photoName:'',photoData:'',additionalPhotos};
+        return {
+          group,
+          item:item.title,
+          status,
+          timeSeconds:timeInput?.value || '',
+          result:resultInput?.value || status,
+          selectedOptions,
+          hdmiCount,
+          hdmiImages,
+          removeSavedPhoto:photoInputs[0]?.dataset.removeSavedPhoto==='true',
+          additionalPhotosRemoved:readRemovedPhotoIndexes(photoList),
+          ...photoEvidence
+        };
+      }));
+    }
+
+    function summarizeNg(checklist){
+      const failed=checklist.filter(item=>(item.result || item.status)==='NG').map(item=>item.item);
+      return failed.length ? failed.join(', ') : 'N/A';
+    }
+
+    function updateTable(){}
+
+    const pe1168TemplateFile='PE-1168-R01 New Model 1st Sample Validation Check List - Heidy digitalizado.xlsx';
+    const pe1168RowByItem={
+      'patrones internos':[10,11],
+      'puntos negros':12,
+      'lineas horizontales y verticales':14,
+      'basura':16,
+      'manchas':18,
+      'fuga de luz':20,
+      'hi-pot test':[22,23],
+      'version de software':[24,25],
+      'llaves':[26,27],
+      'grabado de numero de serie':Object.assign(item=>[
+        ...(item.selectedOptions?.includes('Grabado de serial con IR')?[28]:[]),
+        ...(item.selectedOptions?.includes('Grabado de serial con computadora')?[29]:[])
+      ],{allRows:[28,29]}),
+      'ajuste de white balance':Object.assign(item=>[
+        30,31,
+        ...(item.selectedOptions?.includes('Realiza B-inspection junto con el ajuste')?[32]:[])
+      ],{allRows:[30,31,32]}),
+      'ajuste de auto gamma':Object.assign(item=>[
+        33,34,
+        ...(item.selectedOptions?.includes('Realiza B-inspection junto con el ajuste')?[35]:[])
+      ],{allRows:[33,34,35]}),
+      'ajuste de flicker':[36,37],
+      'ajuste de demura':[38,39],
+      'entradas hdmi':Object.assign(item=>[
+        ...(item.selectedOptions?.includes('3840x2160@60Hz')?[40,41]:[]),
+        ...(item.selectedOptions?.includes('1920x1080@60Hz')?[40,41]:[]),
+        ...(item.selectedOptions?.includes('3840*2160@≥165Hz')?[42,43]:[])
+      ],{allRows:[40,41,42,43]}),
+      'video compuesto (av)':[44,45],
+      'video componente (com)':[46,47],
+      'entradas usb':[48,49],
+      'salida de audio digital':50,
+      'wifi':[52,53],
+      'bluetooth':[54,55],
+      'inspeccion de rf':[56,57],
+      'inspeccion de senal digital atsc':[58,59],
+      'inspeccion de ir':60,
+      'inspeccion de botonera':[62,63],
+      'prueba de golpe':64,
+      'inicializado':[66,67],
+      'desinicializado':68,
+      'entrada dp (generador)':[70,71],
+      'entrada dp (usb)':[72,73],'hsr':74,'mic test':[75,76],
+      'local dimming':77,'salida de audio arc':78,'sensor de luz':80,'lan':82,
+      'led indicador':84,'muteo de audio':86,
+      'balance de audio':Object.assign(item=>[
+        ...(['Left','Right'].some(option=>item.selectedOptions?.includes(option))?[88]:[]),
+        ...(['Sky right','Sky left','Surround right','Surround left','Subwoofer right','Subwoofer left','Main left','Main right','Mid'].some(option=>item.selectedOptions?.includes(option))?[89]:[]),
+      ],{allRows:[88,89]}),
+      'stand base':90,
+      'dimensiones de la caja':92,'impresion de la caja':94,'cushions':96,'bolsa':98,
+      'nameplate':100,'etiqueta energy':102,'etiqueta nom':104,
+      'otras etiquetas de garantia':106,'tape en caja':108,'ensamble de empaque':110,
+      'tornillos':112,'torque':114,'conexion de cables':116,'posicion de los tapes':118,
+      'jigs para colocar himeron':120,
+      'validacion de p300':Object.assign(item=>[
+        122,
+        ...(item.selectedOptions?.includes('Las LEDs encienden correctamente con la configuracion indicada en la SOP')?[123]:[]),
+      ],{allRows:[122,123]}),
+      'tape conductivo':124,
+      'cantidad de tornillos':126,'transporte a finish good':128
+    };
+
+    function setSheetCell(sheet,address,value){
+      const text=value ?? '';
+      if(!sheet[address])sheet[address]={t:'s',v:''};
+      sheet[address].v=text;
+      sheet[address].t=typeof text==='number' ? 'n' : 's';
+    }
+
+    function checklistNotes(item){
+      const notes=[];
+      if(item.selectedOptions?.length)notes.push(`Opciones: ${item.selectedOptions.join(', ')}`);
+      if(item.hdmiCount)notes.push(`Cantidad entradas: ${item.hdmiCount}`);
+      if(item.hdmiImages?.length)notes.push(`Puertos: ${item.hdmiImages.map(image=>image.port).filter(Boolean).join(', ')}`);
+
+      return notes.join(' | ');
+    }
+
+    function cloneSheet(sheet){
+      const clone={};
+      Object.entries(sheet).forEach(([key,value])=>{
+        if(Array.isArray(value))clone[key]=value.map(item=>typeof item==='object'&&item?{...item}:item);
+        else if(value&&typeof value==='object')clone[key]={...value};
+        else clone[key]=value;
+      });
+      if(sheet['!merges'])clone['!merges']=sheet['!merges'].map(merge=>({s:{...merge.s},e:{...merge.e}}));
+      if(sheet['!cols'])clone['!cols']=sheet['!cols'].map(col=>({...col}));
+      if(sheet['!rows'])clone['!rows']=sheet['!rows'].map(row=>({...row}));
+      return clone;
+    }
+
+    function safeSheetName(name){
+      return String(name||'Muestra').replace(/[\\/?*\[\]:]/g,' ').slice(0,31).trim() || 'Muestra';
+    }
+
+    function fillPe1168Sheet(sheet,sample){
+      setSheetCell(sheet,'C6',sample.modelName);
+      setSheetCell(sheet,'I6',sample.modelName);
+      setSheetCell(sheet,'N6',sample.rollingNumber);
+      setSheetCell(sheet,'C7',sample.issueDate);
+      setSheetCell(sheet,'I7',sample.trialSampleSn ? 1 : '');
+      setSheetCell(sheet,'W6',sample.customerModel);
+      setSheetCell(sheet,'W7',sample.materialType);
+      setSheetCell(sheet,'X6',sample.market);
+      sample.checklist.forEach(item=>{
+        const mapping = pe1168RowByItem[normalizeLookup(item.item)];
+        const rows = typeof mapping==='function' ? mapping(item) : mapping;
+        if (!rows) return;
+
+        const rowList = Array.isArray(rows) ? rows : [rows];
+        (mapping.allRows||[]).filter(row=>!rowList.includes(row)).forEach(row=>{
+          ['T','U','V'].forEach(column=>setSheetCell(sheet,`${column}${row}`,'N/A'));
+          setSheetCell(sheet,`W${row}`,'');
+        });
+
+        rowList.forEach((r) => {
+          setSheetCell(sheet, `T${r}`, excelDisplayValue(item.timeSeconds,true));
+          setSheetCell(sheet, `U${r}`, excelDisplayValue(item.status));
+          setSheetCell(sheet, `V${r}`, excelDisplayValue(item.result || item.status));
+          setSheetCell(sheet, `W${r}`, checklistNotes(item));
+        });
+      });
+      setSheetCell(sheet,'W153',[sample.validationStatus,sample.comments].filter(Boolean).join(' | '));
+    }
+
+    function excelDisplayValue(value,emptyAsNa=false){
+      const text=String(value ?? '').trim();
+      if(/^n\s*\/?\s*a$/i.test(text)||(emptyAsNa&&!text))return 'N/A';
+      return value ?? '';
+    }
+
+    function setTemplateCell(sheet,address,value){
+      sheet.cell(address).value(value ?? '');
+    }
+
+    function fillPe1168TemplateSheet(sheet,sample){
+      setTemplateCell(sheet,'C6',sample.customerModel || sample.modelName);
+      setTemplateCell(sheet,'I6',sample.modelName);
+      setTemplateCell(sheet,'N6',sample.rollingNumber);
+      setTemplateCell(sheet,'C7',sample.issueDate);
+      setTemplateCell(sheet,'I7',1);
+      setTemplateCell(sheet,'X6',sample.market);
+      setTemplateCell(sheet,'W7','Material Type:');
+      setTemplateCell(sheet,'X7',sample.materialType);
+
+      const filledRows=new Set();
+      sample.checklist.forEach(item=>{
+        const mapping = pe1168RowByItem[normalizeLookup(item.item)];
+        const rows = typeof mapping==='function' ? mapping(item) : mapping;
+        if (!rows) return;
+        const rowList = Array.isArray(rows) ? rows : [rows];
+        (mapping.allRows||[]).filter(row=>!rowList.includes(row)).forEach(row=>{
+          ['T','U','V'].forEach(column=>setTemplateCell(sheet,`${column}${row}`,'N/A'));
+          setTemplateCell(sheet,`W${row}`,'');
+        });
+        rowList.forEach((currentRow) => {
+          const append = (column, value) => {
+            const cell = sheet.cell(`${column}${currentRow}`);
+            cell.value(
+              filledRows.has(currentRow)
+                ? [cell.value(), value].filter((v) => v !== '' && v != null).join(' | ')
+                : (value ?? '')
+            );
+          };
+          append('T', excelDisplayValue(item.timeSeconds,true));
+          append('U', excelDisplayValue(item.result || item.status));
+          append('V', excelDisplayValue(item.status));
+          append('W', checklistNotes(item));
+          filledRows.add(currentRow);
+       });
+      });
+    }
+
+    function downloadBlob(blob,fileName){
+      const url=URL.createObjectURL(blob);
+      const link=document.createElement('a');
+      link.href=url;
+      link.download=fileName;
+      document.body.appendChild(link);
+      link.click();
+      link.remove();
+      URL.revokeObjectURL(url);
+    }
+
+    async function exportPe1168Workbook(reportSamples=samples){
+      if(!reportSamples.length)throw new Error('No hay muestras para descargar.');
+      if(!globalThis.XlsxPopulate)throw new Error('La libreria para conservar el formato PE-1168 no esta disponible.');
+      const response=await fetch(encodeURI(pe1168TemplateFile),{cache:'no-store'});
+      if(!response.ok)throw new Error(`No se pudo cargar la plantilla PE-1168: HTTP ${response.status}`);
+      const workbook=await XlsxPopulate.fromDataAsync(await response.arrayBuffer());
+      const templateSheet=workbook.sheet(0);
+      const sheets=reportSamples.map((sample,index)=>{
+        if(index===0){
+          templateSheet.name(safeSheetName(`Muestra ${index+1}`));
+          return templateSheet;
+        }
+        return workbook.cloneSheet(templateSheet,safeSheetName(`Muestra ${index+1}`));
+      });
+      reportSamples.forEach((sample,index)=>fillPe1168TemplateSheet(sheets[index],sample));
+      return NpiExcelPhotos.addToWorkbook(workbook,reportSamples,sheets,pe1168RowByItem);
+    }
+
+    function buildReportValues(reportSamples=samples){
+      const first=reportSamples[0]||{};
+      return {
+        modelName:first.modelName||document.getElementById('modelName').value.trim(),
+        rollingNumber:first.rollingNumber||document.getElementById('rollingNumber').value.trim(),
+        customerModel:first.customerModel||document.getElementById('customerModel').value.trim(),
+        trialRunLine:first.trialRunLine||document.getElementById('trialRunLine').value.trim(),
+        materialType:first.materialType||document.getElementById('materialType').value.trim(),
+        market:first.market||document.getElementById('market').value.trim(),
+        engineerInCharge:first.engineerInCharge||document.getElementById('engineerInCharge').value.trim(),
+        issueDate:first.issueDate||document.getElementById('issueDate').value,
+        trialDate:first.trialDate||document.getElementById('trialDate').value,
+        mpDate:first.mpDate||document.getElementById('mpDate').value,
+        samples:structuredClone(reportSamples)
+      };
+    }
+
+    function annexFileName(reportSamples=samples){
+      const rolling=(reportSamples[0]?.rollingNumber||document.getElementById('rollingNumber').value||'sin-rolling').replace(/[^a-zA-Z0-9._-]/g,'_');
+      return `PE-1168_Annex1_${rolling}_${new Date().toISOString().slice(0,10)}.xlsx`;
+    }
+
+    async function saveAnnexReport(status='draft',onProgress){
+      if(samples.length===0){
+        alert('No hay muestras para guardar.');
+        return null;
+      }
+      const saved=await ErReportStorage.save({id:activeReportId||undefined,type:'annex1',name:annexFileName(),status,values:buildReportValues(),expectedVersion:activeReportVersion},{onProgress});
+      activeReportId=saved.id;
+      activeReportVersion=saved.version;
+      samples.splice(0,samples.length,...saved.values.samples);
+      onProgress?.({stage:'refresh'});
+      await loadGeneratedReports();
+      return saved;
+    }
+
+    function renderGeneratedReports(){
+      if(!generatedReports.length){
+        generatedReportsTable.innerHTML='<tr><td colspan="5" class="p-6 text-center text-gray-500">Todavia no hay reportes guardados.</td></tr>';
+        return;
+      }
+      generatedReportsTable.innerHTML=generatedReports.map(report=>`
+        <tr>
+          <td class="border-b p-2">${escapeHtml(new Date(report.date).toLocaleString())}</td>
+          <td class="border-b p-2">${escapeHtml(report.internalModel||report.values?.modelName||'')}</td>
+          <td class="border-b p-2">${escapeHtml(report.order||report.values?.rollingNumber||'')}</td>
+          <td class="border-b p-2">${escapeHtml(report.sampleCount??report.values?.samples?.length??0)} / v${escapeHtml(report.version||1)}</td>
+          <td class="border-b p-2">
+            <button type="button" class="text-blue-700 font-bold mr-3" onclick="loadGeneratedReport('${escapeHtml(report.id)}')">Cargar</button>
+          </td>
+        </tr>
+      `).join('');
+    }
+
+    async function loadGeneratedReports(){
+      try{
+        generatedReports=await ErReportStorage.list('annex1');
+        renderGeneratedReports();
+      }catch(error){
+        generatedReports=[];
+        generatedReportsTable.innerHTML=`<tr><td colspan="5" class="p-6 text-center text-red-700">${escapeHtml(error.message||'No se pudieron cargar reportes de base de datos.')}</td></tr>`;
+      }
+    }
+
+    document.getElementById('importLegacyAnnexReports').addEventListener('click',async event=>{
+      const button=event.currentTarget,status=document.getElementById('annexStorageStatus');
+      button.disabled=true;
+      let count=0;
+      try{
+        status.textContent='Consultando reportes anteriores...';
+        const service=await getDataService();
+        const previous=await service.getAnnex1Reports();
+        const existing=new Set((await ErReportStorage.list('annex1')).map(report=>report.id));
+        for(const report of previous){
+          if(existing.has(report.id))continue;
+          await ErReportStorage.save({id:report.id,type:'annex1',name:report.name,status:report.status==='completed'?'completed':'draft',values:report.values,expectedVersion:0});
+          count++;
+          status.textContent=`${count} reporte(s) importados...`;
+        }
+        status.textContent=`${count} reporte(s) importados. Los originales se conservan. Si faltan reportes de Supabase, inicia sesion y vuelve a importar.`;
+      }catch(error){status.textContent=`${count} importados. No se pudo completar la importacion: ${error.message}. Los originales se conservan.`;}
+      finally{button.disabled=false;await loadGeneratedReports();}
+    });
+
+    async function loadGeneratedReport(reportId){
+      let report;
+      try{report=await ErReportStorage.get(reportId);}
+      catch(error){alert(error.message);return;}
+      activeReportId=report.id;
+      activeReportVersion=report.version;
+      editingSampleIndex=-1;
+      samples.length=0;
+      samples.push(...(report.values?.samples||[]).map(sample=>({...sample,engineerInCharge:sample.engineerInCharge||report.values?.engineerInCharge||''})));
+      updateTable();
+      if(samples[0])editSample(0);
+      resetAutosave();
+      showAnnexTab('capture');
+      alert(`Reporte cargado para editar: ${report.reportNumber||report.name}`);
+    }
+
+    function newReport(){
+      if(!confirm('Iniciar otro archivo? Guarda antes los cambios que quieras conservar.'))return;
+      clearCapturedReport();
+    }
+
+    function clearCapturedReport(){
+      activeReportId='';
+      activeReportVersion=0;
+      samples.length=0;
+      editingSampleIndex=-1;
+      form.reset();
+      buildChecklist('panelChecklistContainer',panelItems,'panel');
+      buildChecklist('electricalChecklistContainer',electricalItems,'electrical');
+      buildChecklist('otherChecklistContainer',otherItems,'other');
+      buildChecklist('mecanicalChecklistContainer',mecanicalItems,'mecanical');
+      buildChecklist('assemblyChecklistContainer',assemblyItems,'assembly');
+      updateTable();
+      resetAutosave();
+      showAnnexTab('capture');
+    }
+
+    function populateGeneralFields(sample){
+      document.getElementById('modelName').value=sample.modelName||'';
+      document.getElementById('rollingNumber').value=sample.rollingNumber||'';
+      document.getElementById('customerModel').value=sample.customerModel||'';
+      document.getElementById('trialRunLine').value=sample.trialRunLine||'';
+      document.getElementById('materialType').value=sample.materialType||'';
+      document.getElementById('market').value=sample.market||'';
+      document.getElementById('engineerInCharge').value=sample.engineerInCharge||'';
+      document.getElementById('issueDate').value=sample.issueDate||'';
+      document.getElementById('trialDate').value=sample.trialDate||'';
+      document.getElementById('mpDate').value=sample.mpDate||'';
+      document.getElementById('trialSampleSn').value=sample.trialSampleSn||'';
+    }
+
+    function populateChecklist(items,prefix,group,checklist=[]){
+      items.forEach((item,index)=>{
+        const itemId=`${prefix}_${index}`;
+        const saved=checklist.find(entry=>entry.group===group&&entry.item===item.title);
+        if(!saved)return;
+        document.getElementById(`${itemId}_status`).value=saved.status||'OK';
+        togglePhotoRequirement(itemId);
+        const timeInput=document.getElementById(`${itemId}_time`);
+        const resultInput=document.getElementById(`${itemId}_result`);
+        if(timeInput)timeInput.value=saved.timeSeconds||'';
+        if(resultInput)resultInput.value=saved.result||'';
+        const optionsContainer=document.getElementById(`${itemId}_options`);
+        optionsContainer?.querySelectorAll('input[type="checkbox"]').forEach(input=>{
+          input.checked=(saved.selectedOptions||[]).includes(input.value);
+        });
+        const hdmiCount=document.getElementById(`${itemId}_hdmiCount`);
+        if(hdmiCount){
+          hdmiCount.value=saved.hdmiCount||saved.hdmiImages?.length||'';
+          buildHdmiInputs(itemId);
+          (saved.hdmiImages||[]).forEach((image,port)=>{
+            const groupId=`${itemId}_hdmi_${port}`;
+            renderPhotoPreview(`${groupId}_preview`,image,`${item.title} ${port+1}`,()=>{
+              const input=document.getElementById(groupId);
+              if(input)input.dataset.removeSavedPhoto='true';
+              document.getElementById(`${groupId}_preview`)?.remove();
+              if(input?.dataset.photoRequired==='true'&&document.getElementById(`${itemId}_status`)?.value!=='NA')input.required=true;
+            });
+            renderSavedAdditionalPhotos(groupId,image.additionalPhotos,`${item.title} ${port+1}`);
+          });
+        }else{
+          renderPhotoPreview(`${itemId}_photo_preview`,saved,item.title,()=>{
+            const input=document.getElementById(`${itemId}_photo`);
+            if(input)input.dataset.removeSavedPhoto='true';
+            document.getElementById(`${itemId}_photo_preview`)?.remove();
+            if(input?.dataset.photoRequired==='true'&&document.getElementById(`${itemId}_status`)?.value!=='NA')input.required=true;
+          });
+          renderSavedAdditionalPhotos(`${itemId}_photo`,saved.additionalPhotos,item.title);
+        }
+      });
+    }
+
+    function editSample(index){
+      const sample=samples[index];
+      if(!sample)return;
+      editingSampleIndex=index;
+      populateGeneralFields(sample);
+      buildChecklist('panelChecklistContainer',panelItems,'panel');
+      buildChecklist('electricalChecklistContainer',electricalItems,'electrical');
+      buildChecklist('otherChecklistContainer',otherItems,'other');
+      buildChecklist('mecanicalChecklistContainer',mecanicalItems,'mecanical');
+      buildChecklist('assemblyChecklistContainer',assemblyItems,'assembly');
+      populateChecklist(panelItems,'panel','a) Inspeccion de panel',sample.checklist);
+      populateChecklist(electricalItems,'electrical','b) Inspeccion electrica',sample.checklist);
+      populateChecklist(otherItems,'other','c) Otras funciones',sample.checklist);
+      populateChecklist(mecanicalItems,'mecanical','d) Inspeccion mecanica',sample.checklist);
+      populateChecklist(assemblyItems,'assembly','e) Inspeccion de ensamble',sample.checklist);
+      syncSavedPhotoRequirements();
+      window.scrollTo?.(0,0);
+    }
+
+    function syncSavedPhotoRequirements(){
+      const previous=samples[editingSampleIndex];
+      if(!previous)return;
+      const groups=[[panelItems,'panel','a) Inspeccion de panel'],[electricalItems,'electrical','b) Inspeccion electrica'],[otherItems,'other','c) Otras funciones'],[mecanicalItems,'mecanical','d) Inspeccion mecanica'],[assemblyItems,'assembly','e) Inspeccion de ensamble']];
+      groups.forEach(([items,prefix,group])=>items.forEach((item,index)=>{
+        const saved=previous.checklist.find(entry=>entry.group===group&&entry.item===item.title);
+        if(!saved)return;
+        const photo=document.getElementById(`${prefix}_${index}_photo`);
+        if(photo&&saved.hasPhoto)photo.required=false;
+        (saved.hdmiImages||[]).forEach((image,port)=>{
+          const input=document.getElementById(`${prefix}_${index}_hdmi_${port}`);
+          if(input&&image.hasPhoto)input.required=false;
+        });
+      }));
+    }
+
+    function deleteSample(index){
+      if(!confirm('Deseas eliminar esta muestra del reporte?'))return;
+      samples.splice(index,1);
+      if(editingSampleIndex===index)editingSampleIndex=-1;
+      updateTable();
+    }
+
+    function copyEvidenceReference(target,source){
+      [
+        'photoName',
+        'hasPhoto',
+        'photoData',
+        'photoStorage',
+        'photoFileId',
+        'photoObjectKey',
+        'photoBucket',
+        'photoMimeType',
+        'photoSize',
+        'originalPhotoName'
+      ].forEach(key=>{
+        if(source?.[key]!==undefined)target[key]=source[key];
+      });
+      return target;
+    }
+
+    function mergeSavedEvidence(nextChecklist,previousChecklist=[]){
+      return nextChecklist.map(item=>{
+        const previous=previousChecklist.find(entry=>entry.group===item.group&&entry.item===item.item);
+        if(!previous||item.status==='NA'){
+          delete item.removeSavedPhoto;
+          delete item.additionalPhotosRemoved;
+          return item;
+        }
+        if(!item.hasPhoto&&previous.hasPhoto&&item.removeSavedPhoto!==true){
+          copyEvidenceReference(item,previous);
+        }
+        const removedAdditional=new Set(item.additionalPhotosRemoved||[]);
+        item.additionalPhotos=[
+          ...(previous.additionalPhotos||[]).filter((_,index)=>!removedAdditional.has(index)),
+          ...(item.additionalPhotos||[])
+        ];
+        delete item.removeSavedPhoto;
+        delete item.additionalPhotosRemoved;
+        item.hdmiImages=(item.hdmiImages||[]).map((image,index)=>{
+          const previousImage=previous.hdmiImages?.[index];
+          if(previousImage){
+            if(!image.hasPhoto&&previousImage.hasPhoto&&image.removeSavedPhoto!==true)copyEvidenceReference(image,previousImage);
+            const removedPhotos=new Set(image.additionalPhotosRemoved||[]);
+            image.additionalPhotos=[
+              ...(previousImage.additionalPhotos||[]).filter((_,photoIndex)=>!removedPhotos.has(photoIndex)),
+              ...(image.additionalPhotos||[])
+            ];
+          }
+          delete image.removeSavedPhoto;
+          delete image.additionalPhotosRemoved;
+          return image;
+        });
+        return item;
+      });
+    }
+
+    function setChecklistStatuses(value){
+      document.querySelectorAll('[id$="_status"]').forEach(select=>{
+        select.value=value;
+        togglePhotoRequirement(select.id.replace(/_status$/,''));
+      });
+    }
+
+    function applyTestModeDefaults({resetChecklist=false}={}){
+      const today=new Date().toISOString().slice(0,10);
+      if(!document.getElementById('modelName').value)document.getElementById('modelName').value='TEST-MODEL';
+      if(!document.getElementById('rollingNumber').value)document.getElementById('rollingNumber').value='TEST-ROLLING';
+      if(!document.getElementById('customerModel').value)document.getElementById('customerModel').value='TEST-CUSTOMER';
+      if(!document.getElementById('trialRunLine').value)document.getElementById('trialRunLine').value='L1';
+      if(!document.getElementById('issueDate').value)document.getElementById('issueDate').value=today;
+      if(!document.getElementById('trialDate').value)document.getElementById('trialDate').value=today;
+      if(!document.getElementById('trialSampleSn').value)document.getElementById('trialSampleSn').value='TEST-SN';
+      if(resetChecklist)setChecklistStatuses('NA');
+    }
+
+    function setTestMode(enabled){
+      testMode=enabled;
+      testModeBtn.classList.toggle('active',testMode);
+      testModeBtn.textContent=testMode?'Modo prueba activo':'Modo prueba';
+      document.querySelectorAll('input[type="file"]').forEach(input=>{
+        input.required=!testMode&&input.dataset.photoRequired==='true'&&input.closest('.hidden')===null;
+      });
+      if(testMode)applyTestModeDefaults({resetChecklist:true});
+    }
+
+    async function exportToExcel(){
+      if(exportBtn.disabled)return;
+      exportBtn.disabled=true;saveDraftBtn.disabled=true;
+      try{
+        await pendingAutosave;
+        syncSavedPhotoRequirements();
+        if(testMode)applyTestModeDefaults();
+        await captureCurrentSample();
+        const blob=await exportPe1168Workbook();
+        const rolling=(samples[0]?.rollingNumber||document.getElementById('rollingNumber').value||'sin-rolling').trim().replace(/[^a-zA-Z0-9._-]/g,'_');
+        if(testMode){
+          downloadBlob(blob,`PE-1168_TEST_Sample_Check_${rolling}.xlsx`);
+          return;
+        }
+        const saved=await saveAnnexReport('completed');
+        if(!saved)return;
+        downloadBlob(blob,`PE-1168_ENG_Sample_Check_${rolling}.xlsx`);
+        clearCapturedReport();
+      }catch(error){
+        console.warn(error);
+        alert(error.message||'No se pudo guardar/exportar el reporte.');
+      }finally{exportBtn.disabled=false;saveDraftBtn.disabled=false;}
+    }
+
+    buildChecklist('panelChecklistContainer',panelItems,'panel');
+    buildChecklist('electricalChecklistContainer',electricalItems,'electrical');
+    buildChecklist('otherChecklistContainer',otherItems,'other');
+    buildChecklist('mecanicalChecklistContainer',mecanicalItems,'mecanical');
+    buildChecklist('assemblyChecklistContainer',assemblyItems,'assembly');
+    initChecklistAccordions();
+    updateTable();
+    import('./production-plan.js').then(({watchErProductionPlan})=>watchErProductionPlan(refreshPlanLookup));
+    refreshPlanLookup();
+    loadGeneratedReports();
+
+    document.getElementById('refreshPlanLookup').addEventListener('click',refreshPlanLookup);
+    document.getElementById('rollingNumber').addEventListener('change',()=>{
+      if(productionPlanRows.length&&!applyPlanRecord(findPlanRecord()))setPlanStatus('Rolling no encontrado en Production Plan.',true);
+    });
+    document.getElementById('modelName').addEventListener('change',()=>{
+      if(productionPlanRows.length)applyPlanRecord(findPlanRecord());
+    });
+    window.addEventListener('storage',event=>{
+      if(event.key==='npi_selected_production_record_v1'&&productionPlanRows.length)applyPlanRecord(findSavedPlanRecord());
+    });
+
+    async function readCurrentSample(){
+      const previous=editingSampleIndex>=0 ? samples[editingSampleIndex] : null;
+      const evidenceRecordId=previous?.evidenceRecordId || crypto.randomUUID();
+      const evidenceLine=normalizeEvidenceLine(document.getElementById('trialRunLine').value);
+      const generalEvidence={hasPhoto:false};
+      const panelChecklist=await collectChecklist(panelItems,'panel','a) Inspeccion de panel',evidenceRecordId,evidenceLine);
+      const electricalChecklist=await collectChecklist(electricalItems,'electrical','b) Inspeccion electrica',evidenceRecordId,evidenceLine);
+      const otherChecklist=await collectChecklist(otherItems,'other','c) Otras funciones',evidenceRecordId,evidenceLine);
+      const mecanicalChecklist=await collectChecklist(mecanicalItems,'mecanical','d) Inspeccion mecanica',evidenceRecordId,evidenceLine);
+      const assemblyChecklist=await collectChecklist(assemblyItems,'assembly','e) Inspeccion de ensamble',evidenceRecordId,evidenceLine);
+      const nextChecklist=mergeSavedEvidence([...panelChecklist,...electricalChecklist,...otherChecklist,...mecanicalChecklist,...assemblyChecklist],previous?.checklist||[]);
+      const imageEvidence=generalEvidence.hasPhoto ? generalEvidence : previous?.imageEvidence || null;
+      const sample={
+        evidenceRecordId,
+        fecha:new Date().toLocaleString(),
+        modelName:document.getElementById('modelName').value.trim(),
+        rollingNumber:document.getElementById('rollingNumber').value.trim(),
+        customerModel:document.getElementById('customerModel').value.trim(),
+        trialRunLine:document.getElementById('trialRunLine').value.trim(),
+        materialType:document.getElementById('materialType').value.trim(),
+        market:document.getElementById('market').value.trim(),
+        engineerInCharge:document.getElementById('engineerInCharge').value.trim(),
+        issueDate:document.getElementById('issueDate').value,
+        trialDate:document.getElementById('trialDate').value,
+        mpDate:document.getElementById('mpDate').value,
+        trialSampleSn:document.getElementById('trialSampleSn').value.trim(),
+        validationStatus:nextChecklist.some(item=>item.status==='NG')?'NG':nextChecklist.every(item=>item.status==='NA')?'N/A':'OK',
+        comments:previous?.comments || '',
+        image:generalEvidence.photoData || previous?.image || '',
+        imageEvidence,
+        checklist:nextChecklist
+      };
+      return sample;
+    }
+
+    async function captureCurrentSample(){
+      const sample=await readCurrentSample();
+      if(editingSampleIndex>=0)samples[editingSampleIndex]=sample;
+      else samples.push(sample);
+      editingSampleIndex=samples.indexOf(sample);
+    }
+
+    function showSaveProgress({stage,completed=0,total=0,message=''}){
+      const panel=document.getElementById('annexSaveProgress');
+      const bar=document.getElementById('annexSaveProgressBar');
+      panel.hidden=false;
+      panel.setAttribute('aria-busy',String(stage!=='done'&&stage!=='error'));
+      const labels={preparing:'Preparando las fotos y la captura…',photos:`Preparando y subiendo fotos: ${completed} de ${total} completadas…`,report:'Guardando reporte…',refresh:'Actualizando la lista de reportes…',done:'Avance guardado correctamente.',error:message||'No se pudo guardar. Tu captura sigue en pantalla.'};
+      document.getElementById('annexSaveProgressText').textContent=labels[stage];
+      bar.hidden=stage==='done'||stage==='error';
+      if(stage==='photos'&&total){bar.max=total;bar.value=completed;}
+      else bar.removeAttribute('value');
+    }
+
+    function captureSignature(){
+      return JSON.stringify([...form.elements].filter(field=>field.matches('input,select,textarea')).map(field=>[
+        field.id,field.value,field.checked,field.dataset.removeSavedPhoto,
+        field.files?.[0]?.size,field.files?.[0]?.lastModified,
+        readRemovedPhotoIndexes(field.closest('[data-photo-input-list]'))
+      ]));
+    }
+
+    let captureGeneration=0;
+    let lastSavedCapture=captureSignature();
+    let pendingAutosave=null;
+    let draftId=crypto.randomUUID();
+
+    function resetAutosave(){
+      captureGeneration++;
+      draftId=crypto.randomUUID();
+      lastSavedCapture=captureSignature();
+    }
+
+    async function autosaveAnnex(signature){
+      const generation=captureGeneration;
+      const index=editingSampleIndex;
+      const reportSamples=samples.slice();
+      const sample=await readCurrentSample();
+      if(generation!==captureGeneration||testMode||signature!==captureSignature())return;
+      reportSamples[index<0?reportSamples.length:index]=sample;
+      const saved=await ErReportStorage.save({
+        id:activeReportId||draftId,type:'annex1',name:annexFileName(reportSamples),status:'draft',
+        values:buildReportValues(reportSamples),expectedVersion:activeReportVersion
+      });
+      if(generation!==captureGeneration)return;
+      activeReportId=saved.id;
+      activeReportVersion=saved.version;
+      lastSavedCapture=signature;
+    }
+
+    setInterval(()=>{
+      if(testMode||pendingAutosave||saveDraftBtn.disabled||exportBtn.disabled)return;
+      if(!document.getElementById('modelName').value.trim()||!document.getElementById('rollingNumber').value.trim())return;
+      const signature=captureSignature();
+      if(signature===lastSavedCapture)return;
+      pendingAutosave=autosaveAnnex(signature)
+        .catch(error=>console.warn('Annex 1: fallo el guardado automatico.',error))
+        .finally(()=>{pendingAutosave=null;});
+    },30_000);
+
+    saveDraftBtn.addEventListener('click',async ()=>{
+      if(saveDraftBtn.disabled)return;
+      saveDraftBtn.disabled=true;exportBtn.disabled=true;
+      try{
+        if(testMode){
+          alert('Modo prueba solo descarga Excel, no guarda avance en base de datos.');
+          return;
+        }
+        if(!document.getElementById('modelName').reportValidity() || !document.getElementById('rollingNumber').reportValidity())return;
+        await pendingAutosave;
+        saveDraftBtn.textContent='Guardando…';
+        saveDraftBtn.setAttribute('aria-busy','true');
+        showSaveProgress({stage:'preparing'});
+        await captureCurrentSample();
+        const saved=await saveAnnexReport('draft',showSaveProgress);
+        if(!saved)return;
+        clearCapturedReport();
+        showSaveProgress({stage:'done'});
+        alert('Avance guardado en base de datos.');
+      }catch(error){
+        showSaveProgress({stage:'error',message:error.message||'No se pudo guardar. Tu captura sigue en pantalla.'});
+        alert(error.message||'No se pudo guardar en base de datos.');
+      }finally{saveDraftBtn.disabled=false;exportBtn.disabled=false;saveDraftBtn.textContent='Guardar avance';saveDraftBtn.removeAttribute('aria-busy');}
+    });
+
+    testModeBtn.addEventListener('click',()=>setTestMode(!testMode));
+    exportBtn.addEventListener('click',exportToExcel);
+    window.getAnnex1PackageValues=function(){
+      return {samples:structuredClone(samples)};
+    };
+
+    function reportEmbeddedHeight(){
+      if(window.parent===window)return;
+      document.documentElement.classList.add('annex-embedded');
+      const height=document.body.offsetHeight;
+      window.parent.postMessage({type:'annex1:height',height},location.origin);
+    }
+
+    if(window.parent!==window){
+      window.addEventListener('load',reportEmbeddedHeight);
+      window.addEventListener('resize',reportEmbeddedHeight);
+      if('ResizeObserver' in window)new ResizeObserver(reportEmbeddedHeight).observe(document.body);
+      setTimeout(reportEmbeddedHeight,250);
+    }
+  </script>
+</body>
+</html>

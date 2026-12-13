@@ -1,12 +1,21 @@
 {
-  "name": "npi-digital-forms",
-  "version": "1.0.0",
+  "name": "hub-digital-unificado",
+  "version": "1.1.0",
   "private": true,
+  "type": "module",
   "scripts": {
     "dev": "node scripts/dev-server.mjs",
-    "build": "node scripts/build-vercel.mjs"
+    "build": "node scripts/build-vercel.mjs",
+    "import:aoi-templates": "node scripts/import-aoi-template-library.mjs \"base de datos templates.xlsx\""
   },
   "engines": {
     "node": "24.x"
+  },
+  "dependencies": {
+    "@aws-sdk/client-s3": "^3.623.0",
+    "@aws-sdk/s3-request-presigner": "^3.623.0",
+    "pg": "^8.12.0",
+    "xlsx": "^0.18.5",
+    "xlsx-populate": "^1.21.0"
   }
 }

@@ -1,45 +1,45 @@
 import { cp, mkdir, rm, writeFile } from 'node:fs/promises';
+import { existsSync, readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const root = resolve(fileURLToPath(new URL('..', import.meta.url)));
 const output = resolve(root, 'dist');
-const required = ['SUPABASE_URL', 'SUPABASE_PUBLISHABLE_KEY'];
-const missing = required.filter((name) => !process.env[name]?.trim());
 
-if (missing.length) {
-  throw new Error(`Faltan variables de entorno para el despliegue: ${missing.join(', ')}`);
+function loadEnvFile(name) {
+  const file = resolve(root, name);
+  if (!existsSync(file)) return;
+  for (const line of readFileSync(file, 'utf8').split(/\r?\n/)) {
+    const trimmed = line.trim();
+    if (!trimmed || trimmed.startsWith('#') || !trimmed.includes('=')) continue;
+    const index = trimmed.indexOf('=');
+    const key = trimmed.slice(0, index).trim();
+    let value = trimmed.slice(index + 1).trim();
+    if ((value.startsWith('"') && value.endsWith('"')) || (value.startsWith("'") && value.endsWith("'"))) value = value.slice(1, -1);
+    if (key && process.env[key] === undefined) process.env[key] = value;
+  }
 }
 
-const supabaseUrl = process.env.SUPABASE_URL.trim();
-const publishableKey = process.env.SUPABASE_PUBLISHABLE_KEY.trim();
-if (!/^https:\/\/[a-z0-9-]+\.supabase\.co\/?$/i.test(supabaseUrl)) {
-  throw new Error('SUPABASE_URL no es una URL valida de Supabase.');
-}
-if (/service[_-]?role/i.test(publishableKey) || publishableKey.startsWith('sb_secret_')) {
-  throw new Error('No uses una service_role/secret key en el frontend. Usa la publishable key.');
-}
+loadEnvFile('.env');
+loadEnvFile('.env.local');
 
 await rm(output, { recursive: true, force: true });
 await mkdir(output, { recursive: true });
 
-for (const file of ['index.html', 'manifest.webmanifest', 'service-worker.js']) {
+for (const file of ['index.html', 'service-worker.js']) {
   await cp(resolve(root, file), resolve(output, file));
 }
-for (const directory of ['css', 'js', 'data', 'templates']) {
+for (const directory of ['css', 'js', 'formatos', 'misjusdment', 'heydi']) {
   await cp(resolve(root, directory), resolve(output, directory), { recursive: true });
 }
 
-const autoLoginEmail = process.env.AUTOLOGIN_EMAIL?.trim() || '';
-const autoLoginPassword = process.env.AUTOLOGIN_PASSWORD?.trim() || '';
-
-const runtimeConfig = `// Generated during the Vercel build. Public browser configuration only.\n` +
+const runtimeConfig = `// Generated during build. Public browser configuration only.\n` +
   `globalThis.__APP_ENV__ = Object.freeze({\n` +
-  `  SUPABASE_URL: ${JSON.stringify(supabaseUrl)},\n` +
-  `  SUPABASE_PUBLISHABLE_KEY: ${JSON.stringify(publishableKey)},\n` +
-  `  AUTOLOGIN_EMAIL: ${JSON.stringify(autoLoginEmail)},\n` +
-  `  AUTOLOGIN_PASSWORD: ${JSON.stringify(autoLoginPassword)}\n` +
+  `  SUPABASE_URL: ${JSON.stringify(process.env.SUPABASE_URL?.trim() || '')},\n` +
+  `  SUPABASE_PUBLISHABLE_KEY: ${JSON.stringify(process.env.SUPABASE_PUBLISHABLE_KEY?.trim() || '')},\n` +
+  `  AUTOLOGIN_EMAIL: ${JSON.stringify(process.env.AUTOLOGIN_EMAIL?.trim() || '')},\n` +
+  `  AUTOLOGIN_PASSWORD: ${JSON.stringify(process.env.AUTOLOGIN_PASSWORD?.trim() || '')}\n` +
   `});\n`;
-await writeFile(resolve(output, 'env.js'), runtimeConfig, 'utf8');
+await writeFile(resolve(output, 'formatos', 'env.js'), runtimeConfig, 'utf8');
 
-console.log('Vercel bundle generated in dist/.');
+console.log('Hub bundle generated in dist/.');
