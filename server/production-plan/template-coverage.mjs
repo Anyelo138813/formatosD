@@ -133,6 +133,13 @@ export default function handler(req, res) {
 
     return json(response, 200, {
       ok: true,
+      plan: {
+        active: Boolean(plan),
+        file_name: plan?.metadata?.fileName || '',
+        version: plan?.metadata?.version || null,
+        uploaded_at: plan?.metadata?.uploadedAt || null,
+        source: plan?.source || 'neon-r2'
+      },
       summary: { total: allCompared.length, covered, pending, pending_unique: pendingCombos.size },
       rows
     });

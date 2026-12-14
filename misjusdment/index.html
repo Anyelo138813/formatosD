@@ -242,6 +242,11 @@
   .evidence-input-status { display:block; margin-top:5px; font-size:11px; color:var(--muted); }
   .evidence-input-status.ok { color:#0b8f66; font-weight:700; }
   .evidence-input-status.warn { color:#a05b00; font-weight:700; }
+  .evidence-picker-actions { display:flex; flex-wrap:wrap; gap:6px; margin-top:7px; }
+  .evidence-picker-actions button { border:1px solid var(--border); background:#fff; color:var(--text2); border-radius:8px; padding:7px 9px; font:700 11px/1.2 inherit; cursor:pointer; }
+  .evidence-picker-actions button:hover { border-color:var(--brand); color:var(--brand); }
+  .evidence-picker-preview { display:none; width:100%; max-width:220px; max-height:140px; object-fit:contain; margin-top:8px; border:1px solid var(--border); border-radius:8px; background:#fff; }
+  .evidence-picker-preview.visible { display:block; }
   .adjustments-box { display:flex; flex-direction:column; gap:8px; }
   .adjustment-row { display:grid; grid-template-columns: 1.2fr 1fr 1fr auto; gap:8px; align-items:end; padding:10px; background:var(--surface2); border:1px solid var(--border); border-radius:var(--radius); }
   .adjustment-row label { font-size:11px; color:var(--muted); margin-bottom:4px; display:block; }
@@ -857,8 +862,8 @@
 
         <div class="split-title">Evidencia</div>
         <div class="form-grid">
-          <div class="form-field"><label>Foto antes / tomar foto</label><input id="fotoAntes" type="file" accept="image/*" capture="environment"></div>
-          <div class="form-field"><label>Foto despues / tomar foto</label><input id="fotoDespues" type="file" accept="image/*" capture="environment"></div>
+          <div class="form-field"><label>Foto antes</label><input id="fotoAntes" type="file" accept="image/*"></div>
+          <div class="form-field"><label>Foto despues</label><input id="fotoDespues" type="file" accept="image/*"></div>
         </div>
         <div id="chgExistingEvidence" class="report-preview" style="display:none"></div>
 
@@ -2436,8 +2441,8 @@ function addTemplateChangeObjectBlock(data={}) {
     <div class="template-object-grid">
       <div><label>Objeto del template</label><input class="templateObjeto" list="objetoTemplateOptions" placeholder="Escribe para buscar objeto"></div>
       <div><label>Objeto exacto / numero</label><input class="templateExacto" placeholder="Ej. FrontLocal32, SideLocal11"></div>
-      <div><label>Foto antes <input type="file" class="before" accept="image/*"></label></div>
-      <div><label>Foto después <input type="file" class="after" accept="image/*"></label></div>
+      <div><label>Foto antes <input type="file" class="before" accept="image/*" data-evidence-input></label></div>
+      <div><label>Foto después <input type="file" class="after" accept="image/*" data-evidence-input></label></div>
     </div>`;
   block.savedObject = data;
   block.dataset.evidenceKey = data.evidenceKey || crypto.randomUUID();
@@ -3070,12 +3075,29 @@ async function loadTemplateCoverage() {
     const result = await response.json().catch(()=>({ok:false,message:'Invalid response'}));
     if (!response.ok || !result.ok) throw new Error(result.message || `HTTP ${response.status}`);
     renderTemplateCoverageSummary(result.summary || {});
+    if (result.plan?.active === false) {
+      table.innerHTML = '<tr><td>No hay un Production Plan activo en Neon/R2. Carga el archivo y pulsa "Aplicar versión" en Production Plan.</td></tr>';
+      templateCoverageLoaded = true;
+      if (status) status.innerHTML = 'La comparación está vacía porque no existe un plan activo en la base compartida. <button class="secondary-btn small-btn" type="button" onclick="openProductionPlanManager()">Ir a Production Plan</button>';
+      return;
+    }
     renderTemplateCoverageRows(result.rows || []);
     templateCoverageLoaded = true;
     if (status) status.textContent = `${(result.rows || []).length} row(s) shown. Pending items are prioritized by production date/time.`;
   } catch (err) {
     table.innerHTML = `<tr><td>Could not load comparison: ${escapeHtml(err.message)}</td></tr>`;
     if (status) status.textContent = 'Comparison failed.';
+  }
+}
+
+function openProductionPlanManager() {
+  const url = new URL('/', location.origin);
+  url.searchParams.set('view', 'formatos');
+  url.searchParams.set('section', 'plan');
+  try {
+    window.top.location.href = url.toString();
+  } catch {
+    location.href = url.toString();
   }
 }
 
@@ -4116,7 +4138,7 @@ function updateLineCardStatus(line) {
   const data = getLineDraft(line);
   const card = document.querySelector(`[data-line="${line}"]`);
   const status = document.getElementById(`${line}_status`);
-  const file = document.getElementById(`${line}_foto`)?.files?.[0];
+  const file = evidenceFileFromInput(document.getElementById(`${line}_foto`));
   if (!card || !status) return;
   card.classList.remove('saved', 'uploading');
   if (data.uploading) {
@@ -4159,7 +4181,7 @@ function buildLineChecklist() {
         <label>Estado</label>
         <select id="${line}_estado"><option>OK</option><option>NG</option><option>Sin produccion</option></select>
         <label>Foto</label>
-        <input id="${line}_foto" type="file" accept="image/*" capture="environment">
+        <input id="${line}_foto" type="file" accept="image/*">
         <label>Comentario</label>
         <input id="${line}_comentario" placeholder="Opcional">
       </div>
@@ -4184,7 +4206,7 @@ function buildLineChecklist() {
           <input id="${line}_fecha" type="date" style="width:auto;flex:1 1 130px;min-width:120px;" onchange="saveChecklistLineDraft('${line}')">
         </div>
         <label>Foto</label>
-        <input id="${line}_foto" type="file" accept="image/*" capture="environment" onchange="handleChecklistPhotoChange('${line}')">
+        <input id="${line}_foto" type="file" accept="image/*" onchange="handleChecklistPhotoChange('${line}')">
         <label>Comentario</label>
         <input id="${line}_comentario" placeholder="Opcional" onchange="saveChecklistLineDraft('${line}')">
       </div>
@@ -4221,15 +4243,16 @@ function saveChecklistLineDraft(line, extra={}) {
 
 async function handleChecklistPhotoChange(line) {
   const fileInput = document.getElementById(`${line}_foto`);
-  if (!fileInput?.files?.[0]) return;
+  const file = evidenceFileFromInput(fileInput);
+  if (!file) return;
   stampChecklistEvidenceTime(line);
   saveChecklistLineDraft(line, {
     saved: true,
     uploading: false,
     photo: {
-      name: fileInput.files[0].name,
-      mimeType: fileInput.files[0].type,
-      size: fileInput.files[0].size,
+      name: file.name,
+      mimeType: file.type,
+      size: file.size,
       pending: true
     }
   });
@@ -4242,7 +4265,7 @@ function clearChecklistLineDraft(line) {
   const estado = document.getElementById(`${line}_estado`);
   const hora = document.getElementById(`${line}_hora`);
   const fecha = document.getElementById(`${line}_fecha`);
-  if (foto) foto.value = '';
+  if (foto) resetEvidenceInput(foto);
   if (comentario) comentario.value = '';
   if (estado) estado.value = 'OK';
   if (hora) hora.value = '';
@@ -4259,7 +4282,7 @@ function clearChecklist() {
   for (let i=1;i<=13;i++) {
     const estado=document.getElementById(`L${i}_estado`), foto=document.getElementById(`L${i}_foto`), com=document.getElementById(`L${i}_comentario`), hora=document.getElementById(`L${i}_hora`), fecha=document.getElementById(`L${i}_fecha`);
     if (estado) estado.value='OK';
-    if (foto) foto.value='';
+    if (foto) resetEvidenceInput(foto);
     if (com) com.value='';
     if (hora) hora.value='';
     if (fecha) fecha.value='';
@@ -4275,7 +4298,7 @@ function clearChanges() {
   editingChangeRecordId = '';
   resetManualAutofillFields(['chgLinea', 'destino']);
   setupChangeRecordLookups();
-  ['chgResponsable','modeloInterno','destino','comentarioPfa','objetoTemplate','objetoExacto','parametro','motivo','accion','fotoAntes','fotoDespues'].forEach(id => { const el=document.getElementById(id); if(el) el.value=id.endsWith('Responsable') ? 'Anyelo Carbajal' : ''; });
+  ['chgResponsable','modeloInterno','destino','comentarioPfa','objetoTemplate','objetoExacto','parametro','motivo','accion','fotoAntes','fotoDespues'].forEach(id => { const el=document.getElementById(id); if(el) { el.value=id.endsWith('Responsable') ? 'Anyelo Carbajal' : ''; if (el.type === 'file') resetEvidenceInput(el); } });
   ['chgLinea','modeloExterno'].forEach(id => { const el=document.getElementById(id); if(el) el.value=''; });
   const ext = document.getElementById('modeloExterno'); if (ext) ext.innerHTML = '<option value="">Primero escribe modelo interno</option>';
   document.querySelector('#tipoCambio option[value="Otro"]')?.remove();
@@ -4444,7 +4467,7 @@ function clearTemplateReport() {
   resetManualAutofillFields(['tplLinea']);
   const saveButton = document.getElementById('tplSaveButton');
   if (saveButton) saveButton.textContent = 'Guardar template';
-  ['tplResponsable','tplLinea','tplModeloInterno','tplComentario','tplFoto','tplArchivoExtra'].forEach(id => { const el=document.getElementById(id); if(el) el.value=id.endsWith('Responsable') ? 'Anyelo Carbajal' : ''; });
+  ['tplResponsable','tplLinea','tplModeloInterno','tplComentario','tplFoto','tplArchivoExtra'].forEach(id => { const el=document.getElementById(id); if(el) { el.value=id.endsWith('Responsable') ? 'Anyelo Carbajal' : ''; if (el.type === 'file') resetEvidenceInput(el); } });
   setTemplateDestinations([]);
   const ext = document.getElementById('tplModeloExterno'); if (ext) ext.innerHTML = '<option value="">Primero escribe modelo interno</option>';
   document.querySelectorAll('#templateOptionalBox tr').forEach(row => {
@@ -4493,6 +4516,7 @@ let lastEvidenceFileInput = null;
 function isEvidenceFileInput(input) {
   if (!input || input.type !== 'file') return false;
   if (EVIDENCE_FILE_INPUT_IDS.has(input.id)) return true;
+  if (input.matches('[data-evidence-input], .before, .after')) return true;
   return /^L\d+_foto$/.test(input.id || '');
 }
 
@@ -4508,7 +4532,7 @@ function ensureEvidenceStatus(input) {
     status = document.createElement('small');
     status.id = statusId;
     status.className = 'evidence-input-status';
-    status.textContent = 'Puedes tomar foto o pegar una captura con Ctrl+V.';
+    status.textContent = 'Selecciona un archivo, usa la cámara o pega una captura.';
     input.insertAdjacentElement('afterend', status);
   }
   return status;
@@ -4528,7 +4552,7 @@ function markActiveEvidenceInput(input) {
   }
   lastEvidenceFileInput = input;
   input.classList.add('evidence-input-ready');
-  setEvidenceInputStatus(input, 'Campo listo: toma foto o pega una captura con Ctrl+V.');
+  setEvidenceInputStatus(input, 'Campo listo: selecciona archivo, toma foto o pega con Ctrl+V.');
 }
 
 function preferredEvidenceInput() {
@@ -4539,12 +4563,103 @@ function preferredEvidenceInput() {
 }
 
 function assignFileToInput(input, file) {
-  const dataTransfer = new DataTransfer();
-  dataTransfer.items.add(file);
-  input.files = dataTransfer.files;
+  input._evidenceFile = file;
+  try {
+    const dataTransfer = new DataTransfer();
+    dataTransfer.items.add(file);
+    input.files = dataTransfer.files;
+  } catch {}
   markActiveEvidenceInput(input);
   setEvidenceInputStatus(input, `Imagen lista: ${file.name}`, 'ok');
+  renderEvidenceInputPreview(input, file);
   input.dispatchEvent(new Event('change', { bubbles: true }));
+}
+
+function evidenceFileFromInput(input) {
+  return input?._evidenceFile || input?.files?.[0] || null;
+}
+
+function resetEvidenceInput(input) {
+  if (!input) return;
+  input.value = '';
+  input._evidenceFile = null;
+  input.classList.remove('evidence-input-ready');
+  renderEvidenceInputPreview(input, null);
+  setEvidenceInputStatus(input, 'Selecciona un archivo, usa la cámara o pega una captura.');
+}
+
+function renderEvidenceInputPreview(input, file) {
+  const preview = input?.parentElement?.querySelector('.evidence-picker-preview');
+  if (!preview) return;
+  if (preview.dataset.objectUrl) URL.revokeObjectURL(preview.dataset.objectUrl);
+  if (!file?.type?.startsWith('image/')) {
+    preview.removeAttribute('src');
+    preview.classList.remove('visible');
+    return;
+  }
+  const objectUrl = URL.createObjectURL(file);
+  preview.dataset.objectUrl = objectUrl;
+  preview.src = objectUrl;
+  preview.classList.add('visible');
+}
+
+async function pasteEvidenceFromClipboard(input) {
+  markActiveEvidenceInput(input);
+  if (!navigator.clipboard?.read) {
+    setEvidenceInputStatus(input, 'Presiona Ctrl+V ahora para pegar la captura.', 'warn');
+    input.focus();
+    return;
+  }
+  try {
+    const items = await navigator.clipboard.read();
+    for (const item of items) {
+      const type = item.types.find(value => value.startsWith('image/'));
+      if (!type) continue;
+      const blob = await item.getType(type);
+      const extension = type.includes('png') ? 'png' : type.includes('webp') ? 'webp' : 'jpg';
+      const stamp = new Date().toISOString().replace(/[:.]/g, '-');
+      assignFileToInput(input, new File([blob], `captura-pegada-${stamp}.${extension}`, { type }));
+      return;
+    }
+    setEvidenceInputStatus(input, 'El portapapeles no contiene una imagen. Copia una captura e intenta de nuevo.', 'warn');
+  } catch {
+    setEvidenceInputStatus(input, 'El navegador bloqueó la lectura directa. Presiona Ctrl+V para pegar.', 'warn');
+    input.focus();
+  }
+}
+
+function ensureEvidenceActions(input) {
+  if (!input?.parentElement || input.parentElement.querySelector('.evidence-picker-actions')) return;
+  input.removeAttribute('capture');
+  const actions = document.createElement('div');
+  actions.className = 'evidence-picker-actions';
+  actions.innerHTML = `
+    <button type="button" data-evidence-action="choose">Seleccionar archivo</button>
+    <button type="button" data-evidence-action="camera">Tomar foto</button>
+    <button type="button" data-evidence-action="paste">Pegar captura</button>`;
+  const camera = document.createElement('input');
+  camera.type = 'file';
+  camera.accept = 'image/*';
+  camera.capture = 'environment';
+  camera.hidden = true;
+  camera.className = 'evidence-camera-input';
+  const preview = document.createElement('img');
+  preview.className = 'evidence-picker-preview';
+  preview.alt = 'Vista previa de la evidencia';
+  input.parentElement.append(actions, camera, preview);
+  actions.querySelector('[data-evidence-action="choose"]').addEventListener('click', () => {
+    markActiveEvidenceInput(input);
+    input.click();
+  });
+  actions.querySelector('[data-evidence-action="camera"]').addEventListener('click', () => {
+    markActiveEvidenceInput(input);
+    camera.value = '';
+    camera.click();
+  });
+  actions.querySelector('[data-evidence-action="paste"]').addEventListener('click', () => pasteEvidenceFromClipboard(input));
+  camera.addEventListener('change', () => {
+    if (camera.files?.[0]) assignFileToInput(input, camera.files[0]);
+  });
 }
 
 function clipboardImageFile(event) {
@@ -4571,21 +4686,28 @@ function prepareEvidenceInputs() {
     if (!isEvidenceFileInput(input) || input.dataset.evidenceReady === '1') return;
     input.dataset.evidenceReady = '1';
     ensureEvidenceStatus(input);
+    ensureEvidenceActions(input);
     input.addEventListener('focus', () => markActiveEvidenceInput(input));
     input.addEventListener('pointerdown', () => markActiveEvidenceInput(input));
     input.addEventListener('click', () => {
       markActiveEvidenceInput(input);
       input.value = '';
+      input._evidenceFile = null;
     });
     input.addEventListener('change', () => {
       stampEvidenceAuditTime(input);
-      if (input.files?.[0]) setEvidenceInputStatus(input, `Imagen lista: ${input.files[0].name}`, 'ok');
+      const file = input.files?.[0] || input._evidenceFile;
+      if (file) {
+        input._evidenceFile = file;
+        setEvidenceInputStatus(input, `Imagen lista: ${file.name}`, 'ok');
+        renderEvidenceInputPreview(input, file);
+      }
     });
   });
 }
 
 function stampEvidenceAuditTime(input) {
-  if (!input?.files?.[0]) return;
+  if (!evidenceFileFromInput(input)) return;
   const checklistMatch = String(input.id || '').match(/^(L\d+)_foto$/);
   if (checklistMatch) {
     stampChecklistEvidenceTime(checklistMatch[1]);
@@ -4616,8 +4738,9 @@ function restoreButton(btn) {
 
 async function fileToPayload(inputId) {
   const input = document.getElementById(inputId);
-  if (!input || !input.files || !input.files[0]) return null;
-  return await fileObjToPayload(input.files[0]);
+  const file = evidenceFileFromInput(input);
+  if (!file) return null;
+  return await fileObjToPayload(file);
 }
 
 const CLOUDINARY_CLOUD = 'di7azspbf';
@@ -4761,7 +4884,7 @@ function checklistPhotoInputs() {
   return Array.from({length:13}, (_,i)=>`L${i+1}`).map(line => ({
     line,
     input: document.getElementById(`${line}_foto`)
-  })).filter(item => item.input?.files?.[0]);
+  })).filter(item => evidenceFileFromInput(item.input));
 }
 
 async function uploadChecklistPhoto(checklist, line, file) {
@@ -4792,7 +4915,7 @@ async function uploadChecklistPhotos(checklist) {
   const photos = checklistPhotoInputs();
   let uploaded = 0;
   for (const { line, input } of photos) {
-    const file = input.files[0];
+    const file = evidenceFileFromInput(input);
     saveChecklistLineDraft(line, { uploading:true });
     try {
       const savedFile = await uploadChecklistPhoto(checklist, line, file);
@@ -5554,7 +5677,7 @@ async function saveChangesReport() {
       const block = document.querySelectorAll('#templateChangeObjectsBox .template-object-block')[index];
       for (const category of ['before', 'after']) {
         const input = block.querySelector('.' + category);
-        if (!block.savedObject.objetoTemplate && !input.files.length) throw new Error(`Falta la foto de ${category === 'before' ? 'antes' : 'después'} del objeto ${index + 1}.`);
+        if (!block.savedObject.objetoTemplate && !evidenceFileFromInput(input)) throw new Error(`Falta la foto de ${category === 'before' ? 'antes' : 'después'} del objeto ${index + 1}.`);
       }
     }
     const payload = {
@@ -5607,20 +5730,20 @@ function changeEvidenceInputs() {
         label: block.querySelector('.templateObjeto').value + '-' + block.querySelector('.templateExacto').value,
         key: block.dataset.evidenceKey
       }))
-    ).filter(item => item.input.files.length);
+    ).filter(item => evidenceFileFromInput(item.input));
   }
   return [
     { inputId:'fotoAntes', category:'before', label:'Foto antes' },
     { inputId:'fotoDespues', category:'after', label:'Foto despues' }
   ].map(item => ({ ...item, input:document.getElementById(item.inputId) }))
-    .filter(item => item.input?.files?.[0] && item.input.files[0].type.startsWith('image/'));
+    .filter(item => evidenceFileFromInput(item.input)?.type.startsWith('image/'));
 }
 
 async function uploadChangeRecordEvidence(record) {
   const files = changeEvidenceInputs();
   let uploaded = 0;
   for (const item of files) {
-    const file = item.input.files[0];
+    const file = evidenceFileFromInput(item.input);
     const compressed = await compressImageToPayload(file, 1600, 0.82);
     const fileSize = Math.ceil((compressed.data.length * 3) / 4);
     const response = await fetch('/api/files/upload', {
@@ -5734,14 +5857,14 @@ function templateEvidenceInputs() {
     { inputId:'tplFoto', category:'template', label:'Foto template' },
     { inputId:'tplArchivoExtra', category:'extra', label:'Archivo adicional' }
   ].map(item => ({ ...item, input:document.getElementById(item.inputId) }))
-    .filter(item => item.input?.files?.[0] && item.input.files[0].type.startsWith('image/'));
+    .filter(item => evidenceFileFromInput(item.input)?.type.startsWith('image/'));
 }
 
 async function uploadTemplateRecordEvidence(record) {
   const files = templateEvidenceInputs();
   let uploaded = 0;
   for (const item of files) {
-    const file = item.input.files[0];
+    const file = evidenceFileFromInput(item.input);
     const compressed = await compressImageToPayload(file, 1600, 0.82);
     const fileSize = Math.ceil((compressed.data.length * 3) / 4);
     const response = await fetch('/api/files/upload', {
@@ -5941,7 +6064,7 @@ async function saveMachineIssue() {
 
 async function uploadMachineIssueEvidence(record) {
   const input = document.getElementById('miEvidence');
-  const file = input?.files?.[0];
+  const file = evidenceFileFromInput(input);
   if (!file || !file.type.startsWith('image/')) return { total:0, uploaded:0 };
   const compressed = await compressImageToPayload(file, 1600, 0.82);
   const fileSize = Math.ceil((compressed.data.length * 3) / 4);
@@ -5980,7 +6103,7 @@ function clearMachineIssue() {
   set('miImpacto', 'High');
   set('miStatus', 'Open');
   const file = document.getElementById('miEvidence');
-  if (file) file.value = '';
+  if (file) resetEvidenceInput(file);
   editingMachineIssueId = '';
   const btn = document.getElementById('miSaveButton');
   if (btn) btn.textContent = 'Guardar issue';
