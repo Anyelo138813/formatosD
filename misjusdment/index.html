@@ -310,6 +310,11 @@
   .template-destination-card { border:1px solid var(--border); border-radius:10px; background:#fff; padding:10px; display:grid; gap:8px; }
   .template-destination-card label { display:flex; align-items:center; gap:8px; color:var(--text); font-size:13px; text-transform:none; letter-spacing:0; }
   .template-destination-card input[type="text"] { width:100%; border:1px solid var(--border); border-radius:8px; padding:8px 9px; background:var(--surface2); font:12px inherit; }
+  .tpl-lib-date-control { display:flex;align-items:center;gap:4px;min-width:205px; }
+  .tpl-lib-date-control > input[type="text"] { width:166px;min-width:0;padding:7px 6px;font-size:11px; }
+  .tpl-lib-calendar { position:relative;display:grid;place-items:center;flex:0 0 30px;height:30px;border:1px solid var(--border);border-radius:7px;background:#fff;color:var(--brand);font-size:15px;cursor:pointer; }
+  .tpl-lib-calendar input { position:absolute;inset:0;width:100%;height:100%;opacity:0;cursor:pointer; }
+  .tpl-lib-calendar input:disabled { cursor:default; }
   .line-card.saved { border-color:rgba(27,175,122,.45); background:#f0fbf7; }
   .line-card.uploading { border-color:#fac775; background:#fffaf0; }
   .line-status { font-size:11px; color:var(--muted); margin-top:8px; }
@@ -642,6 +647,7 @@
         <div class="form-field"><label>Nation</label><select id="aoiTemplateNationFilter" onchange="loadAoiTemplates()"><option value="">All nations</option></select></div>
         <div class="form-field"><label>Creation Time</label><select id="aoiTemplateCreationFilter" onchange="loadAoiTemplates()"><option value="">All creation times</option></select></div>
       </div>
+      <datalist id="aoiTemplateNationOptions"><option value="US"></option><option value="MX"></option><option value="CO"></option><option value="GT"></option><option value="CA"></option></datalist>
       <div class="actions-row">
         <button class="secondary-btn" type="button" onclick="loadAoiTemplates()">Refresh templates</button>
         <button class="secondary-btn" type="button" onclick="clearAoiTemplateFilters()">Clear filters</button>
@@ -2817,6 +2823,7 @@ let aoiCodesLoaded = false;
 let aoiTemplatesLoaded = false;
 let aoiTemplatesSearchTimer = null;
 let aoiTemplateEditMode = false;
+const AOI_TEMPLATE_DATE_FORMAT = 'DD/MM/YYYY HH:mm:ss';
 let templateCoverageLoaded = false;
 let productionScheduleLoaded = false;
 
@@ -2942,7 +2949,7 @@ function updateAoiTemplateEditUi() {
   const add = document.getElementById('aoiTemplateAddButton');
   if (toggle) toggle.textContent = aoiTemplateEditMode ? 'Lock edit' : 'Unlock edit';
   if (add) add.style.display = aoiTemplateEditMode ? '' : 'none';
-  document.querySelectorAll('#aoiTemplatesTable input').forEach(input => {
+  document.querySelectorAll('#aoiTemplatesTable input:not(.tpl-lib-date-picker)').forEach(input => {
     input.readOnly = !aoiTemplateEditMode;
     input.classList.toggle('url-input', !aoiTemplateEditMode);
     input.style.width = aoiTemplateEditMode ? aoiTemplateInputEditWidth(input) : '100%';
@@ -2952,6 +2959,9 @@ function updateAoiTemplateEditUi() {
     input.style.minWidth = '0';
     input.style.overflow = 'visible';
     input.style.textOverflow = 'clip';
+  });
+  document.querySelectorAll('#aoiTemplatesTable .tpl-lib-date-picker').forEach(input => {
+    input.disabled = !aoiTemplateEditMode;
   });
   document.querySelectorAll('#aoiTemplatesTable [data-template-edit-action]').forEach(button => {
     button.style.display = aoiTemplateEditMode ? '' : 'none';
@@ -2965,10 +2975,81 @@ function aoiTemplateInputEditWidth(input) {
   if (input.classList.contains('tpl-lib-bom')) return '58px';
   if (input.classList.contains('tpl-lib-recipe')) return '95px';
   if (input.classList.contains('tpl-lib-nation')) return '72px';
-  if (input.classList.contains('tpl-lib-save-time')) return '150px';
-  if (input.classList.contains('tpl-lib-last-used')) return '150px';
-  if (input.classList.contains('tpl-lib-creation-time')) return '150px';
+  if (input.classList.contains('tpl-lib-save-time')) return '166px';
+  if (input.classList.contains('tpl-lib-last-used')) return '166px';
+  if (input.classList.contains('tpl-lib-creation-time')) return '166px';
   return '120px';
+}
+
+function parseAoiTemplateDate(value) {
+  const raw = String(value ?? '').trim();
+  if (!raw) return null;
+  let year, month, day, hour = 0, minute = 0, second = 0;
+  let match = raw.match(/^(\d{4})-(\d{1,2})-(\d{1,2})(?:[T\s](\d{1,2}):(\d{2})(?::(\d{2}))?)?/);
+  if (match) {
+    [, year, month, day, hour = '0', minute = '0', second = '0'] = match;
+  } else {
+    match = raw.match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})(?:\s+(\d{1,2}):(\d{2})(?::(\d{2}))?\s*(AM|PM)?)?$/i);
+    if (!match) return null;
+    const [, first, secondPart, yearPart, hourPart = '0', minutePart = '0', secondPartTime = '0', meridiem] = match;
+    year = yearPart;
+    if (meridiem) {
+      month = first;
+      day = secondPart;
+      hour = String(Number(hourPart) % 12 + (meridiem.toUpperCase() === 'PM' ? 12 : 0));
+    } else {
+      day = first;
+      month = secondPart;
+      hour = hourPart;
+    }
+    minute = minutePart;
+    second = secondPartTime;
+  }
+  const parts = { year:Number(year), month:Number(month), day:Number(day), hour:Number(hour), minute:Number(minute), second:Number(second) };
+  const leapYear = parts.year % 4 === 0 && (parts.year % 100 !== 0 || parts.year % 400 === 0);
+  const monthDays = [31, leapYear ? 29 : 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31];
+  const daysInMonth = parts.month >= 1 && parts.month <= 12 ? monthDays[parts.month - 1] : 0;
+  if (!parts.year || parts.month < 1 || parts.month > 12 || parts.day < 1 || parts.day > daysInMonth
+      || parts.hour > 23 || parts.minute > 59 || parts.second > 59) return null;
+  return parts;
+}
+
+function formatAoiTemplateDate(value) {
+  const parts = parseAoiTemplateDate(value);
+  if (!parts) return String(value ?? '').trim();
+  const pad = number => String(number).padStart(2, '0');
+  return `${pad(parts.day)}/${pad(parts.month)}/${String(parts.year).padStart(4, '0')} ${pad(parts.hour)}:${pad(parts.minute)}:${pad(parts.second)}`;
+}
+
+function aoiTemplateDatePickerValue(value) {
+  const parts = parseAoiTemplateDate(value);
+  if (!parts) return '';
+  const pad = number => String(number).padStart(2, '0');
+  return `${String(parts.year).padStart(4, '0')}-${pad(parts.month)}-${pad(parts.day)}T${pad(parts.hour)}:${pad(parts.minute)}:${pad(parts.second)}`;
+}
+
+function aoiTemplateDateControl(className, value, label) {
+  const formatted = formatAoiTemplateDate(value);
+  return `<div class="tpl-lib-date-control">
+    <input class="mis-entry-value ${className}" value="${escapeHtml(formatted)}" placeholder="${AOI_TEMPLATE_DATE_FORMAT}" title="${escapeHtml(formatted)}" onchange="syncAoiTemplateDateText(this)">
+    <label class="tpl-lib-calendar" title="Select date and time">▦<input class="tpl-lib-date-picker" type="datetime-local" step="1" aria-label="${label}" value="${escapeHtml(aoiTemplateDatePickerValue(value))}" onchange="syncAoiTemplateDatePicker(this)"></label>
+  </div>`;
+}
+
+function syncAoiTemplateDatePicker(input) {
+  const textInput = input.closest('.tpl-lib-date-control')?.querySelector('input[type="text"]');
+  if (!textInput) return;
+  textInput.value = formatAoiTemplateDate(input.value);
+  textInput.title = textInput.value;
+}
+
+function syncAoiTemplateDateText(input) {
+  const picker = input.closest('.tpl-lib-date-control')?.querySelector('.tpl-lib-date-picker');
+  const parts = parseAoiTemplateDate(input.value);
+  if (!picker || !parts) return;
+  input.value = formatAoiTemplateDate(input.value);
+  input.title = input.value;
+  picker.value = aoiTemplateDatePickerValue(input.value);
 }
 
 async function loadAoiTemplates() {
@@ -3009,7 +3090,18 @@ function renderAoiTemplateFilters(filters) {
   setSelectOptions('aoiTemplateModelFilter', filters.models || [], 'All models');
   setSelectOptions('aoiTemplateNameFilter', filters.names || [], 'All names');
   setSelectOptions('aoiTemplateNationFilter', filters.nations || [], 'All nations');
-  setSelectOptions('aoiTemplateCreationFilter', filters.creation_times || [], 'All creation times');
+  setAoiTemplateCreationFilterOptions(filters.creation_times || []);
+}
+
+function setAoiTemplateCreationFilterOptions(values) {
+  const select = document.getElementById('aoiTemplateCreationFilter');
+  if (!select) return;
+  const current = select.value;
+  const unique = [...new Set((values || []).filter(Boolean))];
+  select.innerHTML = `<option value="">All creation times</option>` + unique.map(value =>
+    `<option value="${escapeHtml(value)}">${escapeHtml(formatAoiTemplateDate(value))}</option>`
+  ).join('');
+  if (unique.includes(current)) select.value = current;
 }
 
 function setSelectOptions(id, values, emptyLabel) {
@@ -3030,7 +3122,7 @@ function renderAoiTemplates(rows) {
   const table = document.getElementById('aoiTemplatesTable');
   if (!table) return;
   table.style.minWidth = '1180px';
-  table.innerHTML = `<colgroup><col style="width:52px"><col style="width:135px"><col style="width:150px"><col style="width:56px"><col style="width:85px"><col style="width:82px"><col style="width:150px"><col style="width:150px"><col style="width:150px"><col style="width:95px"><col style="width:105px"></colgroup><thead><tr><th>Line</th><th>Model</th><th>Name</th><th>Bom</th><th>Recipe</th><th>Nation</th><th>Save Time</th><th>Last Used</th><th>Creation Time</th><th>Source</th><th>Actions</th></tr></thead><tbody>${rows.length ? rows.map(row => aoiTemplateRowHtml(row)).join('') : '<tr><td colspan="11">No AOI templates found.</td></tr>'}</tbody>`;
+  table.innerHTML = `<colgroup><col style="width:52px"><col style="width:135px"><col style="width:150px"><col style="width:56px"><col style="width:85px"><col style="width:82px"><col style="width:210px"><col style="width:210px"><col style="width:210px"><col style="width:95px"><col style="width:105px"></colgroup><thead><tr><th>Line</th><th>Model</th><th>Name</th><th>Bom</th><th>Recipe</th><th>Nation</th><th>Save Time</th><th>Last Used</th><th>Creation Time</th><th>Source</th><th>Actions</th></tr></thead><tbody>${rows.length ? rows.map(row => aoiTemplateRowHtml(row)).join('') : '<tr><td colspan="11">No AOI templates found.</td></tr>'}</tbody>`;
 }
 
 function aoiTemplateRowHtml(row={}) {
@@ -3042,10 +3134,10 @@ function aoiTemplateRowHtml(row={}) {
     <td><input class="mis-entry-value tpl-lib-name" value="${escapeHtml(row.template_name || '')}" title="${escapeHtml(row.template_name || '')}"></td>
     <td><input class="mis-entry-value tpl-lib-bom" value="${escapeHtml(row.bom || '1')}" title="${escapeHtml(row.bom || '')}"></td>
     <td><input class="mis-entry-value tpl-lib-recipe" value="${escapeHtml(row.recipe_type || 'Whole')}" title="${escapeHtml(row.recipe_type || '')}"></td>
-    <td><input class="mis-entry-value tpl-lib-nation" value="${escapeHtml(row.nation || '')}" title="${escapeHtml(row.nation || '')}"></td>
-    <td><input class="mis-entry-value tpl-lib-save-time" value="${escapeHtml(row.save_time_raw || '')}" title="${escapeHtml(row.save_time_raw || '')}"></td>
-    <td><input class="mis-entry-value tpl-lib-last-used" value="${escapeHtml(row.last_used_time_raw || '')}" title="${escapeHtml(row.last_used_time_raw || '')}"></td>
-    <td><input class="mis-entry-value tpl-lib-creation-time" value="${escapeHtml(row.creation_time_raw || '')}" title="${escapeHtml(row.creation_time_raw || '')}"></td>
+    <td><input class="mis-entry-value tpl-lib-nation" list="aoiTemplateNationOptions" value="${escapeHtml(row.nation || '')}" title="${escapeHtml(row.nation || '')}"></td>
+    <td>${aoiTemplateDateControl('tpl-lib-save-time', row.save_time_raw || '', 'Save Time')}</td>
+    <td>${aoiTemplateDateControl('tpl-lib-last-used', row.last_used_time_raw || '', 'Last Used Time')}</td>
+    <td>${aoiTemplateDateControl('tpl-lib-creation-time', row.creation_time_raw || '', 'Creation Time')}</td>
     <td>${escapeHtml(source)}</td>
     <td><button class="primary-btn small-btn" data-template-edit-action type="button" onclick="saveAoiTemplateRow(this)" style="display:none">Save</button><button class="danger-btn small-btn" data-template-edit-action type="button" onclick="deleteAoiTemplateRow(this)" style="display:none">Delete</button></td>
   </tr>`;
@@ -3084,6 +3176,9 @@ async function saveAoiTemplateRow(button) {
     if (!await ensureEntrySession()) throw new Error('Session required.');
     const payload = aoiTemplatePayloadFromRow(row);
     if (!payload.line || !payload.model || !payload.template_name) throw new Error('Line, model and template name are required.');
+    payload.save_time_raw = normalizeAoiTemplateDateInput(row.querySelector('.tpl-lib-save-time'), 'Save Time');
+    payload.last_used_time_raw = normalizeAoiTemplateDateInput(row.querySelector('.tpl-lib-last-used'), 'Last Used Time');
+    payload.creation_time_raw = normalizeAoiTemplateDateInput(row.querySelector('.tpl-lib-creation-time'), 'Creation Time');
     const isNew = row.dataset.new === '1';
     const response = await fetch(isNew ? '/api/aoi-template-library' : `/api/aoi-template-library/${encodeURIComponent(row.dataset.aoiTemplateId)}`, {
       method: isNew ? 'POST' : 'PUT',
@@ -3097,6 +3192,14 @@ async function saveAoiTemplateRow(button) {
   } catch (err) {
     alert('Could not save AOI template: ' + err.message);
   }
+}
+
+function normalizeAoiTemplateDateInput(input, label) {
+  const value = input?.value.trim() || '';
+  if (!value) return '';
+  const parts = parseAoiTemplateDate(value);
+  if (!parts) throw new Error(`${label} must use ${AOI_TEMPLATE_DATE_FORMAT}.`);
+  return formatAoiTemplateDate(value);
 }
 
 async function deleteAoiTemplateRow(button) {
