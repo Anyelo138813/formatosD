@@ -6,6 +6,7 @@
 <title>AOI Misjudgment System</title>
 <script>if(new URLSearchParams(location.search).has('hub'))document.documentElement.classList.add('hub-embedded-from-parent');</script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.js"></script>
+<script src="../js/vendor/exceljs.min.js"></script>
 <style>
   html.hub-embedded-from-parent body { background: #fff!important; }
   html.hub-embedded-from-parent header,
@@ -217,6 +218,7 @@
   .report-section.active { display:block; }
   .tools-panel { display:none; }
   .tools-panel.active { display:block; }
+  .visual-report-frame { width:100%;height:calc(100vh - 230px);min-height:720px;border:1px solid var(--border);border-radius:12px;background:#fff; }
   .line-checklist { display:grid; grid-template-columns:repeat(auto-fit,minmax(245px,1fr)); gap:10px; }
   .line-card { border:1px solid var(--border); border-radius:10px; padding:12px; background:var(--surface); }
   .line-card-title { display:flex; justify-content:space-between; align-items:center; margin-bottom:10px; font-weight:600; font-size:13px; }
@@ -558,7 +560,9 @@
       <button class="pill" id="btnSemanal" onclick="setPeriod('semanal',this)">Weekly</button>
       <div class="controls-sep"></div>
       <div class="date-range-filter" id="dailyDateFilter" style="display:none">
+        <input id="dailyDayInput" type="date" aria-label="Select day" title="Show one day" onchange="onDailyDayChange()">
         <input id="dailyMonthInput" type="month" aria-label="Select month" title="Show one month" onchange="onDailyMonthChange()">
+        <select id="dailyYearInput" aria-label="Select year" title="Show one year" onchange="onDailyYearChange()"><option value="">Year</option></select>
         <span class="filter-label">or</span>
         <input id="dailyStartInput" type="date" aria-label="Start date" title="Start date" onchange="onDailyRangeChange()">
         <span class="filter-label">to</span>
@@ -586,6 +590,7 @@
       <div class="dashboard-report-period" id="dashboardReportPeriod">Waiting for dashboard data...</div>
     </div>
     <div class="dashboard-report-actions">
+      <button class="primary-btn" type="button" onclick="downloadVisibleHeatmapExcel()">Download visible table (Excel)</button>
       <button class="primary-btn" type="button" onclick="generateDashboardReport('pdf')">Generate Performance PDF</button>
       <button class="secondary-btn" type="button" onclick="generateDashboardReport('csv')">Export Misjudgments CSV</button>
     </div>
@@ -612,6 +617,7 @@
         <button class="report-tab" id="toolTabTemplates" type="button" onclick="showToolsTab('aoiTemplatesTool', this)">AOI Templates</button>
         <button class="report-tab" id="toolTabCoverage" type="button" onclick="showToolsTab('templateCoverageTool', this)">Plan vs Templates</button>
         <button class="report-tab" id="toolTabSchedule" type="button" onclick="showToolsTab('productionScheduleTool', this)">Production Schedule</button>
+        <button class="report-tab" id="toolTabVisualGenerator" type="button" onclick="showToolsTab('visualReportGeneratorTool', this)">Visual Report Generator</button>
       </div>
     </div>
 
@@ -680,6 +686,12 @@
       </div>
       <div class="heat-scroll" style="margin-top:12px;"><table class="heat-table" id="prodScheduleTable"></table></div>
       <div class="source-status" id="prodScheduleStatus">Select a date to load the production plan.</div>
+    </div>
+
+    <div class="card tools-panel" id="visualReportGeneratorTool">
+      <div class="card-title">AOI Visual Report Generator</div>
+      <div class="note-box">Generador_Reporte_AOI_Visual integrado dentro de Tools.</div>
+      <iframe class="visual-report-frame" src="Generador_Reporte_AOI_Visual%20(6).html" title="AOI Visual Report Generator" loading="lazy"></iframe>
     </div>
   </section>
 
@@ -1156,6 +1168,8 @@ let currentPeriod = 'mensual';
 let currentDailyStart = '';
 let currentDailyEnd = '';
 let currentDailyMonth = '';
+let currentDailyDay = '';
+let currentDailyYear = '';
 const PERIOD_SELECTIONS = { mensual:new Set(), semanal:new Set() };
 let chartInst = null;
 const TARGET_STORAGE_KEY = 'aoi-misjudgment-targets-v2';
@@ -1542,6 +1556,12 @@ function buildFilterOptions() {
     const input=document.getElementById(id);
     if(input&&isoDates.length){input.min=isoDates[0];input.max=isoDates[isoDates.length-1];}
   });
+  const yearInput=document.getElementById('dailyYearInput');
+  if(yearInput){
+    const years=[...new Set(isoDates.map(date=>date.slice(0,4)))].sort((a,b)=>b.localeCompare(a));
+    yearInput.innerHTML='<option value="">Year</option>'+years.map(year=>`<option value="${year}">${year}</option>`).join('');
+    yearInput.value=currentDailyYear;
+  }
   applyTargetOverrides();
   buildTargetSettings();
 }
@@ -1611,7 +1631,9 @@ function formatMonth(m) {
 
 function getPeriodTitle() {
   if (currentPeriod === 'general') {
+    if(currentDailyDay)return new Date(currentDailyDay+'T12:00:00').toLocaleDateString('en-US',{year:'numeric',month:'long',day:'numeric'});
     if(currentDailyMonth)return new Date(currentDailyMonth+'-01T12:00:00').toLocaleDateString('en-US',{month:'long',year:'numeric'});
+    if(currentDailyYear)return `Year ${currentDailyYear}`;
     if(currentDailyStart||currentDailyEnd)return `${currentDailyStart||'First day'} to ${currentDailyEnd||'Latest day'}`;
     return 'Daily - All days';
   }
@@ -1628,13 +1650,15 @@ function getPeriodTitle() {
 function getFilteredData(line) {
   const { data, dates } = DATA[line];
   if (currentPeriod === 'general') {
-    if(!currentDailyMonth&&!currentDailyStart&&!currentDailyEnd)return {data,dates};
+    if(!currentDailyDay&&!currentDailyMonth&&!currentDailyYear&&!currentDailyStart&&!currentDailyEnd)return {data,dates};
     const indices=dates.reduce((acc,date,index)=>{
       const iso=dateHeaderToIso(date);
+      const onDay=!currentDailyDay||iso===currentDailyDay;
       const inMonth=!currentDailyMonth||iso.startsWith(currentDailyMonth+'-');
+      const inYear=!currentDailyYear||iso.startsWith(currentDailyYear+'-');
       const afterStart=!currentDailyStart||iso>=currentDailyStart;
       const beforeEnd=!currentDailyEnd||iso<=currentDailyEnd;
-      if(iso&&inMonth&&afterStart&&beforeEnd)acc.push(index);
+      if(iso&&onDay&&inMonth&&inYear&&afterStart&&beforeEnd)acc.push(index);
       return acc;
     },[]);
     return {data:indices.map(i=>data[i]),dates:indices.map(i=>dates[i])};
@@ -1671,9 +1695,25 @@ function onFilterChange() {
 
 function onDailyMonthChange() {
   currentDailyMonth=document.getElementById('dailyMonthInput').value;
-  currentDailyStart=''; currentDailyEnd='';
+  currentDailyDay=''; currentDailyYear=''; currentDailyStart=''; currentDailyEnd='';
+  document.getElementById('dailyDayInput').value='';
+  document.getElementById('dailyYearInput').value='';
   document.getElementById('dailyStartInput').value='';
   document.getElementById('dailyEndInput').value='';
+  onFilterChange();
+}
+
+function onDailyDayChange() {
+  currentDailyDay=document.getElementById('dailyDayInput').value;
+  currentDailyMonth=''; currentDailyYear=''; currentDailyStart=''; currentDailyEnd='';
+  ['dailyMonthInput','dailyYearInput','dailyStartInput','dailyEndInput'].forEach(id=>document.getElementById(id).value='');
+  onFilterChange();
+}
+
+function onDailyYearChange() {
+  currentDailyYear=document.getElementById('dailyYearInput').value;
+  currentDailyDay=''; currentDailyMonth=''; currentDailyStart=''; currentDailyEnd='';
+  ['dailyDayInput','dailyMonthInput','dailyStartInput','dailyEndInput'].forEach(id=>document.getElementById(id).value='');
   onFilterChange();
 }
 
@@ -1685,14 +1725,16 @@ function onDailyRangeChange() {
     document.getElementById('dailyStartInput').value=currentDailyStart;
     document.getElementById('dailyEndInput').value=currentDailyEnd;
   }
-  currentDailyMonth='';
+  currentDailyDay=''; currentDailyMonth=''; currentDailyYear='';
+  document.getElementById('dailyDayInput').value='';
   document.getElementById('dailyMonthInput').value='';
+  document.getElementById('dailyYearInput').value='';
   onFilterChange();
 }
 
 function clearDailyDate() {
-  currentDailyStart=''; currentDailyEnd=''; currentDailyMonth='';
-  ['dailyMonthInput','dailyStartInput','dailyEndInput'].forEach(id=>document.getElementById(id).value='');
+  currentDailyDay=''; currentDailyStart=''; currentDailyEnd=''; currentDailyMonth=''; currentDailyYear='';
+  ['dailyDayInput','dailyMonthInput','dailyYearInput','dailyStartInput','dailyEndInput'].forEach(id=>document.getElementById(id).value='');
   onFilterChange();
 }
 
@@ -1942,7 +1984,7 @@ function buildHeat() {
   if (currentPeriod === 'general') {
     const fd=getFilteredData(ls[0]);
     columns=fd.dates.map((date,index)=>({label:date,localIndex:index}));
-    titleNote=(currentDailyMonth||currentDailyStart||currentDailyEnd)?'Daily heatmap for the selected period.':'Daily heatmap - scroll horizontally to explore all dates.';
+    titleNote=(currentDailyDay||currentDailyMonth||currentDailyYear||currentDailyStart||currentDailyEnd)?'Daily heatmap for the selected period.':'Daily heatmap - scroll horizontally to explore all dates.';
   } else {
     const fd = getFilteredData(ls[0]);
     columns = fd.dates.map((d,idx) => ({ label: d, localIndex: idx }));
@@ -1981,7 +2023,7 @@ function buildHeat() {
 
   heatBox.innerHTML = `
     <div style="font-size:11px;color:var(--muted);margin-bottom:12px;">${titleNote}</div>
-    <div class="heat-scroll"><table class="heat-table"><thead>${thead}</thead><tbody>${tbody}</tbody></table></div>
+    <div class="heat-scroll"><table class="heat-table" id="dashboardHeatTable"><thead>${thead}</thead><tbody>${tbody}</tbody></table></div>
     <div class="heat-legend">
       <span>Escala:</span>
       <span class="heat-swatch" style="background:#d1fae5;color:#065f46">&lt;10%</span>
@@ -1990,6 +2032,51 @@ function buildHeat() {
       <span class="heat-swatch" style="background:#fca5a5;color:#7f1d1d">50-75%</span>
       <span class="heat-swatch" style="background:#ef4444;color:#fff">&gt;75%</span>
     </div>`;
+}
+
+function cssColorToArgb(value, fallback='FFFFFFFF') {
+  const match=String(value||'').match(/rgba?\((\d+),\s*(\d+),\s*(\d+)/i);
+  if(!match)return fallback;
+  return 'FF'+[match[1],match[2],match[3]].map(part=>Number(part).toString(16).padStart(2,'0')).join('').toUpperCase();
+}
+
+async function downloadVisibleHeatmapExcel() {
+  if(!window.ExcelJS){alert('Excel is still loading. Please try again.');return;}
+  if(currentView!=='heat'){
+    const heatButton=[...document.querySelectorAll('.controls-row .pill')].find(button=>button.textContent.trim()==='Heatmap');
+    setView('heat',heatButton);
+  }
+  const table=document.getElementById('dashboardHeatTable');
+  if(!table){alert('There is no visible table for the selected period.');return;}
+
+  const workbook=new ExcelJS.Workbook();
+  const worksheet=workbook.addWorksheet('Misjudgments');
+  [...table.rows].forEach((htmlRow,rowIndex)=>{
+    const excelRow=worksheet.addRow([...htmlRow.cells].map(cell=>cell.textContent.trim()));
+    [...htmlRow.cells].forEach((htmlCell,columnIndex)=>{
+      const style=getComputedStyle(htmlCell);
+      const cell=excelRow.getCell(columnIndex+1);
+      cell.fill={type:'pattern',pattern:'solid',fgColor:{argb:cssColorToArgb(style.backgroundColor,rowIndex===0?'FFF3F6FB':'FFFFFFFF')}};
+      cell.font={name:'Arial',size:10,bold:rowIndex===0||columnIndex===0,color:{argb:cssColorToArgb(style.color,'FF10213A')}};
+      cell.alignment={horizontal:columnIndex===0?'left':'center',vertical:'middle'};
+      cell.border={top:{style:'thin',color:{argb:'FFE1E7EF'}},left:{style:'thin',color:{argb:'FFE1E7EF'}},bottom:{style:'thin',color:{argb:'FFE1E7EF'}},right:{style:'thin',color:{argb:'FFE1E7EF'}}};
+    });
+    excelRow.height=22;
+  });
+  worksheet.views=[{state:'frozen',xSplit:1,ySplit:1}];
+  worksheet.getColumn(1).width=13;
+  for(let column=2;column<=table.rows[0].cells.length;column++)worksheet.getColumn(column).width=14;
+
+  const buffer=await workbook.xlsx.writeBuffer();
+  const blob=new Blob([buffer],{type:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'});
+  const link=document.createElement('a');
+  const period=getPeriodTitle().replace(/[^a-z0-9_-]+/gi,'-').replace(/^-|-$/g,'');
+  link.href=URL.createObjectURL(blob);
+  link.download=`AOI-Misjudgments-${period||'table'}.xlsx`;
+  document.body.appendChild(link);
+  link.click();
+  link.remove();
+  setTimeout(()=>URL.revokeObjectURL(link.href),1000);
 }
 
 // â”€â”€ Base de modelos internos / externos â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
@@ -2742,7 +2829,7 @@ function showToolsTab(tabId, button) {
   document.querySelectorAll('#toolsPage .tools-panel').forEach(panel => panel.classList.toggle('active', panel.id === tabId));
   document.querySelectorAll('#toolsPage .report-tab').forEach(tab => tab.classList.remove('active'));
   if (button) button.classList.add('active');
-  else document.getElementById(tabId === 'productionScheduleTool' ? 'toolTabSchedule' : tabId === 'templateCoverageTool' ? 'toolTabCoverage' : tabId === 'aoiTemplatesTool' ? 'toolTabTemplates' : 'toolTabAoi')?.classList.add('active');
+  else document.getElementById(tabId === 'visualReportGeneratorTool' ? 'toolTabVisualGenerator' : tabId === 'productionScheduleTool' ? 'toolTabSchedule' : tabId === 'templateCoverageTool' ? 'toolTabCoverage' : tabId === 'aoiTemplatesTool' ? 'toolTabTemplates' : 'toolTabAoi')?.classList.add('active');
   if (tabId === 'aoiCodesTool' && !aoiCodesLoaded) loadAoiCodes();
   if (tabId === 'aoiTemplatesTool' && !aoiTemplatesLoaded) loadAoiTemplates();
   if (tabId === 'templateCoverageTool' && !templateCoverageLoaded) setTemplateCoveragePriorityDates();

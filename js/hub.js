@@ -11,7 +11,7 @@ const $$=selector=>[...document.querySelectorAll(selector)];
 const pendingActions={formatos:null,misjusdment:null,er:null};
 const MENU_COLLAPSED_KEY='hub_menu_collapsed_v1';
 const FORMATOS_SECTIONS=new Set(['material','generated','plan','employees','settings']);
-const AOI_SECTIONS=new Set(['aoiCodes','aoiTemplates','templateCoverage','productionSchedule','misjudgmentEntry','okChecklist','refreshChange','templateRecord','machineIssues','checklistReports','changeReports','templateReports','machineIssueReports']);
+const AOI_SECTIONS=new Set(['dashboard','aoiCodes','aoiTemplates','templateCoverage','productionSchedule','visualReportGenerator','misjudgmentEntry','okChecklist','refreshChange','templateRecord','machineIssues','checklistReports','changeReports','templateReports','machineIssueReports']);
 const ER_SECTIONS=new Set(['Engineering Report','engineeringReports','annex1Capture','Annex2 Comparison Similar Model','Trial Sets Control','annex1Generated']);
 const HUB_LOAD_ID=Date.now().toString(36);
 let applyingRoute=false;
@@ -293,6 +293,7 @@ function openAoi(action){
       aoiTemplates:()=>{win.openWorkspaceSection?.('toolsPage',null,fakeButton);win.showToolsTab?.('aoiTemplatesTool')},
       templateCoverage:()=>{win.openWorkspaceSection?.('toolsPage',null,fakeButton);win.showToolsTab?.('templateCoverageTool')},
       productionSchedule:()=>{win.openWorkspaceSection?.('toolsPage',null,fakeButton);win.showToolsTab?.('productionScheduleTool')},
+      visualReportGenerator:()=>{win.openWorkspaceSection?.('toolsPage',null,fakeButton);win.showToolsTab?.('visualReportGeneratorTool')},
       misjudgmentEntry:()=>win.openMisjudgmentEntrySection?.(fakeButton),
       okChecklist:()=>win.openWorkspaceSection?.('reportesPage','checklistReport',fakeButton),
       refreshChange:()=>win.openWorkspaceSection?.('reportesPage','cambiosReport',fakeButton),
